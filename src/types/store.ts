@@ -1,0 +1,224 @@
+export type AvailabilityStatus = 'In Stock' | 'Low Stock' | 'Made to Order' | 'Out of Stock';
+
+export type OrderStatus =
+  | 'Order Placed'
+  | 'Confirmed'
+  | 'Processing'
+  | 'Shipped'
+  | 'Out for Delivery'
+  | 'Delivered'
+  | 'Cancelled';
+
+export type PaymentMethod = 'COD' | 'RAZORPAY';
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED' | 'REFUNDED';
+export type SupportTicketStatus = 'Open' | 'In Progress' | 'Resolved' | 'Closed';
+
+export interface Product {
+  id: string;
+  title: string;
+  slug: string;
+  description: string;
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  images: string[];
+  sellingPrice: number;
+  originalPrice: number;
+  discountPercent: number;
+  fabric: string;
+  colors: string[];
+  embroideryDetails: string;
+  availabilityStatus: AvailabilityStatus;
+  stockCount: number;
+  sku: string;
+  careInstructions: string;
+  deliveryInfo: string;
+  occasions: string[];
+  styleTags: string[];
+  fitTags: string[];
+  isFeatured: boolean;
+  isTrending: boolean;
+  isNewArrival: boolean;
+  isBestSeller: boolean;
+  rating: number;
+  reviewCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  heroImage: string;
+  displayOrder: number;
+  isActive: boolean;
+}
+
+export interface CustomerStyleProfile {
+  uid: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  heightCm: number | null;
+  weightKg: number | null;
+  measurementConsent: boolean;
+  consentTimestamp: string;
+  preferredCategory: string;
+  preferredColors: string[];
+  preferredStyles: string[];
+  occasionPreferences: string[];
+  budgetRange: string;
+  fitPreference: string;
+  quizCompleted: boolean;
+  updatedAt?: unknown;
+}
+
+export interface SavedAddress {
+  id: string;
+  uid: string;
+  label: string;
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  isDefault: boolean;
+}
+
+export interface CartItem {
+  id: string;
+  productId: string;
+  title: string;
+  image: string;
+  color: string;
+  sizeOrCut: string;
+  unitPrice: number;
+  originalPrice: number;
+  quantity: number;
+  sku: string;
+}
+
+export interface WishlistItem {
+  productId: string;
+  title: string;
+  image: string;
+  sellingPrice: number;
+  originalPrice: number;
+  categorySlug: string;
+}
+
+export interface OrderItemSummary {
+  productId: string;
+  title: string;
+  image: string;
+  color: string;
+  sizeOrCut: string;
+  unitPrice: number;
+  quantity: number;
+  sku: string;
+}
+
+export interface ShippingAddressSnapshot {
+  fullName: string;
+  phone: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+}
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  userId: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  shippingAddress: ShippingAddressSnapshot;
+  items: OrderItemSummary[];
+  subtotal: number;
+  discountAmount: number;
+  couponCode?: string;
+  deliveryCharge: number;
+  totalAmount: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  status: OrderStatus;
+  trackingNote?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Review {
+  id: string;
+  productId: string;
+  userId: string;
+  authorName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  verifiedPurchase: boolean;
+  status: 'published' | 'hidden';
+  createdAt?: unknown;
+}
+
+export interface SupportTicket {
+  id: string;
+  ticketNumber: string;
+  userId: string;
+  customerName: string;
+  email: string;
+  phone?: string;
+  category: string;
+  orderId?: string;
+  subject: string;
+  message: string;
+  status: SupportTicketStatus;
+  adminReply?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  description: string;
+  discountType: 'PERCENT' | 'FLAT';
+  discountValue: number;
+  minOrderValue: number;
+  maxDiscount?: number;
+  isActive: boolean;
+}
+
+export interface SiteSettings {
+  announcementText: string;
+  heroHeadline: string;
+  heroSubheadline: string;
+  freeShippingThreshold: number;
+  flatDeliveryCharge: number;
+  chatbotWelcomeMessage: string;
+  chatbotTone: string;
+  recommendationBoostCategory: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  suggestEscalation?: boolean;
+  timestamp: string;
+}
+
+export interface RecommendationItem {
+  product: Product;
+  score: number;
+  reason: string;
+  isComplementary: boolean;
+}

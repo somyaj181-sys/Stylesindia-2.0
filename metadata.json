@@ -1,0 +1,6 @@
+{
+  "name": "StylesIndia",
+  "description": "Discover Your Style. Wear Your Elegance. Luxury Indian ethnic wear storefront specializing in Ladies' Unstitched Embroidered Suits and Kids' Jodhpuri Suits with personalized style profiling, AI shopping assistance, and full order management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
