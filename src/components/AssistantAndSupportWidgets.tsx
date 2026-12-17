@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Headphones, MessageSquare, Send, X } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { apiUrl } from '../lib/api';
 import { useStore } from '../context/StoreContext';
 import { ChatMessage, SupportTicket } from '../types/store';
 import { formatINR } from '../utils/recommendations';
@@ -273,7 +274,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
     setSending(true);
 
     try {
-      const res = await fetch('/api/chat', {
+      const res = await fetch(apiUrl('/api/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

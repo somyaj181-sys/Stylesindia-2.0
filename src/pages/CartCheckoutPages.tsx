@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, CreditCard, Lock, Minus, Plus, ShieldCheck, Tag, Trash2, Truck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { apiUrl } from '../lib/api';
 import { Coupon, Order, PaymentMethod } from '../types/store';
 import { formatINR } from '../utils/recommendations';
 import { SmartImage } from '../components/SmartImage';
@@ -362,7 +363,7 @@ export const CheckoutPage: React.FC<
       }
 
       // Initialize Razorpay order via secure backend route
-      const res = await fetch('/api/payments/razorpay/create-order', {
+      const res = await fetch(apiUrl('/api/payments/razorpay/create-order'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -372,14 +373,94 @@ export const CheckoutPage: React.FC<
       });
       const data = (await res.json()) as {
         mode?: 'live' | 'sandbox';
+        keyId?: string;
         orderId?: string;
         amount?: number;
+        currency?: string;
         sandboxToken?: string;
         error?: string;
       };
 
       if (!res.ok || !data.orderId || !data.amount) {
         notify(data.error || 'Unable to start Razorpay checkout.', 'error');
+        return;
+      }
+
+      if (data.mode === 'live' && data.keyId) {
+        const loaded = await new Promise<boolean>((resolve) => {
+          if ((window as unknown as { Razorpay?: unknown }).Razorpay) {
+            resolve(true);
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+          script.async = true;
+          script.onload = () => resolve(true);
+          script.onerror = () => resolve(false);
+          document.body.appendChild(script);
+        });
+
+        if (!loaded || !(window as unknown as { Razorpay?: unknown }).Razorpay) {
+          notify('Unable to load Razorpay Checkout script. Please try again.', 'error');
+          return;
+        }
+
+        const RazorpayCtor = (
+          window as unknown as {
+            Razorpay: new (opts: Record<string, unknown>) => { open: () => void };
+          }
+        ).Razorpay;
+
+        const rzp = new RazorpayCtor({
+          key: data.keyId,
+          amount: data.amount,
+          currency: data.currency || 'INR',
+          name: 'StylesIndia',
+          description: 'Indian Ethnic Wear Order',
+          order_id: data.orderId,
+          prefill: {
+            name: fullName,
+            email,
+            contact: phone,
+          },
+          theme: { color: '#7A2331' },
+          handler: async (rzpResp: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) => {
+            try {
+              const verifyRes = await fetch(apiUrl('/api/payments/razorpay/verify'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  mode: 'live',
+                  orderId: rzpResp.razorpay_order_id,
+                  paymentId: rzpResp.razorpay_payment_id,
+                  signature: rzpResp.razorpay_signature,
+                }),
+              });
+              const verifyData = (await verifyRes.json()) as {
+                verified?: boolean;
+                orderId?: string;
+                paymentId?: string;
+                error?: string;
+              };
+              if (!verifyRes.ok || !verifyData.verified) {
+                notify(verifyData.error || 'Payment signature verification failed.', 'error');
+                return;
+              }
+              const order = await placeOrder(
+                buildOrderPayload('RAZORPAY', 'PAID', verifyData.orderId, verifyData.paymentId)
+              );
+              onOrderCreated(order);
+              onNavigate('/order-confirmation');
+            } catch {
+              notify('Payment verification failed. Please contact support.', 'error');
+            }
+          },
+        });
+        rzp.open();
         return;
       }
 
@@ -402,7 +483,7 @@ export const CheckoutPage: React.FC<
     if (!razorpayModal) return;
     setSubmitting(true);
     try {
-      const verifyRes = await fetch('/api/payments/razorpay/verify', {
+      const verifyRes = await fetch(apiUrl('/api/payments/razorpay/verify'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

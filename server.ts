@@ -1,15 +1,48 @@
 import 'dotenv/config';
+import dotenv from 'dotenv';
 import crypto from 'crypto';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import express, { Request, Response } from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Ensure .env adjacent to server.js / server.ts is loaded regardless of Hostinger CWD
+const localEnvPath = path.resolve(__dirname, '.env');
+if (fs.existsSync(localEnvPath)) {
+  dotenv.config({ path: localEnvPath });
+}
+
 const app = express();
+
+// Trust Hostinger / Nginx / LiteSpeed reverse proxy headers
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
+
+// Optional explicit origin allowlist for split static + Node.js Hostinger deployments
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+if (allowedOrigins.length > 0) {
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.includes(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    }
+    if (req.method === 'OPTIONS') {
+      return res.sendStatus(204);
+    }
+    next();
+  });
+}
 
 // Ephemeral server-only HMAC secret for Razorpay sandbox signature verification when live keys are unset
 const SANDBOX_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
@@ -269,10 +302,18 @@ app.post('/api/payments/razorpay/verify', (req: Request, res: Response) => {
   }
 });
 
+// Return JSON 404 for unknown API endpoints instead of SPA HTML
+app.all('/api/*', (_req: Request, res: Response) => {
+  res.status(404).json({ error: 'API endpoint not found.' });
+});
+
 async function startServer() {
   const PORT = Number(process.env.PORT) || 3000;
+  // Compiled bundle (server.js) always runs in production mode on Hostinger even if NODE_ENV is unset
+  const isCompiledBundle = __filename.endsWith('.js');
+  const isProduction = process.env.NODE_ENV === 'production' || isCompiledBundle;
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -281,14 +322,23 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        maxAge: '7d',
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`StylesIndia server running at http://0.0.0.0:${PORT}`);
+    console.log(`StylesIndia server running on port ${PORT} (${isProduction ? 'production' : 'development'})`);
   });
 }
 
