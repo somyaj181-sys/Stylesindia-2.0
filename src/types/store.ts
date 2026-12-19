@@ -152,6 +152,13 @@ export interface Order {
   razorpayPaymentId?: string;
   status: OrderStatus;
   trackingNote?: string;
+  orderInstructions?: string;
+  deliveryPartner?: string;
+  shiprocketOrderId?: string;
+  shiprocketShipmentId?: string;
+  awbCode?: string;
+  courierName?: string;
+  trackingUrl?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

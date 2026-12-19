@@ -513,6 +513,332 @@ app.post(
   }
 );
 
+// --- Shiprocket Delivery Agent Integration (Server-Side Proxy) ---
+const SHIPROCKET_API_BASE = 'https://apiv2.shiprocket.in/v1/external';
+let cachedShiprocketToken: { token: string; expiresAt: number } | null = null;
+
+function isShiprocketConfigured(): boolean {
+  return Boolean(process.env.SHIPROCKET_EMAIL?.trim() && process.env.SHIPROCKET_PASSWORD?.trim());
+}
+
+async function getShiprocketToken(forceRefresh = false): Promise<string> {
+  if (!isShiprocketConfigured()) {
+    throw new Error('Shiprocket API credentials are not configured on the server.');
+  }
+  const now = Date.now();
+  if (!forceRefresh && cachedShiprocketToken && cachedShiprocketToken.expiresAt > now) {
+    return cachedShiprocketToken.token;
+  }
+
+  const resp = await fetch(`${SHIPROCKET_API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: process.env.SHIPROCKET_EMAIL!.trim(),
+      password: process.env.SHIPROCKET_PASSWORD!.trim(),
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    console.error('Shiprocket auth failed:', resp.status, errText);
+    throw new Error('Unable to authenticate with Shiprocket. Verify SHIPROCKET_EMAIL and SHIPROCKET_PASSWORD.');
+  }
+
+  const data = (await resp.json()) as { token?: string };
+  if (!data.token) {
+    throw new Error('Shiprocket login response did not include a token.');
+  }
+
+  // Shiprocket tokens remain valid for ~10 days; cache safely for 8 days
+  cachedShiprocketToken = {
+    token: data.token,
+    expiresAt: now + 8 * 24 * 60 * 60 * 1000,
+  };
+  return data.token;
+}
+
+async function shiprocketFetch(endpoint: string, init: RequestInit = {}): Promise<globalThis.Response> {
+  let token = await getShiprocketToken(false);
+  let resp = await fetch(`${SHIPROCKET_API_BASE}${endpoint}`, {
+    ...init,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(init.headers || {}),
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (resp.status === 401) {
+    token = await getShiprocketToken(true);
+    resp = await fetch(`${SHIPROCKET_API_BASE}${endpoint}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init.headers || {}),
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  }
+  return resp;
+}
+
+function formatShiprocketDate(date: Date): string {
+  const ist = new Date(date.getTime() + 5.5 * 60 * 60 * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${ist.getUTCFullYear()}-${pad(ist.getUTCMonth() + 1)}-${pad(ist.getUTCDate())} ${pad(ist.getUTCHours())}:${pad(ist.getUTCMinutes())}`;
+}
+
+app.get('/api/shipping/shiprocket/status', async (req: Request, res: Response) => {
+  const adminUser = await verifyAdminBearerToken(req.headers.authorization);
+  if (!adminUser) {
+    return res.status(401).json({ error: 'Administrator authentication required.' });
+  }
+  return res.json({
+    configured: isShiprocketConfigured(),
+    pickupLocation: process.env.SHIPROCKET_PICKUP_LOCATION?.trim() || 'Primary',
+  });
+});
+
+app.post('/api/shipping/shiprocket/create-shipment', async (req: Request, res: Response) => {
+  try {
+    const adminUser = await verifyAdminBearerToken(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(401).json({ error: 'Administrator authentication required.' });
+    }
+
+    if (!isShiprocketConfigured()) {
+      return res.status(400).json({
+        configured: false,
+        error:
+          'Shiprocket API credentials are not configured yet. Add SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD, and SHIPROCKET_PICKUP_LOCATION in your server environment variables.',
+      });
+    }
+
+    const body = req.body as {
+      orderNumber?: string;
+      customerName?: string;
+      customerEmail?: string;
+      customerPhone?: string;
+      shippingAddress?: {
+        fullName?: string;
+        phone?: string;
+        line1?: string;
+        line2?: string;
+        city?: string;
+        state?: string;
+        postalCode?: string;
+      };
+      items?: {
+        title?: string;
+        sku?: string;
+        quantity?: number;
+        unitPrice?: number;
+      }[];
+      subtotal?: number;
+      totalAmount?: number;
+      paymentMethod?: 'COD' | 'RAZORPAY';
+      orderInstructions?: string;
+      weightKg?: number;
+      lengthCm?: number;
+      breadthCm?: number;
+      heightCm?: number;
+    };
+
+    const addr = body.shippingAddress;
+    if (
+      !body.orderNumber ||
+      !addr?.line1 ||
+      !addr?.city ||
+      !addr?.state ||
+      !addr?.postalCode ||
+      !Array.isArray(body.items) ||
+      body.items.length === 0
+    ) {
+      return res.status(400).json({ error: 'Order address and line items are required for Shiprocket booking.' });
+    }
+
+    const rawName = (addr.fullName || body.customerName || 'Customer').trim();
+    const nameParts = rawName.split(/\s+/);
+    const firstName = nameParts[0].slice(0, 60);
+    const lastName = (nameParts.slice(1).join(' ') || '.').slice(0, 60);
+    const phoneDigits = String(addr.phone || body.customerPhone || '').replace(/\D/g, '').slice(-10);
+    if (phoneDigits.length < 10) {
+      return res.status(400).json({ error: 'A valid 10-digit customer phone number is required by Shiprocket.' });
+    }
+
+    const weight = Math.min(Math.max(Number(body.weightKg) || 0.8, 0.1), 50);
+    const length = Math.min(Math.max(Number(body.lengthCm) || 35, 1), 200);
+    const breadth = Math.min(Math.max(Number(body.breadthCm) || 28, 1), 200);
+    const height = Math.min(Math.max(Number(body.heightCm) || 6, 1), 200);
+
+    const payload: Record<string, unknown> = {
+      order_id: body.orderNumber.trim().slice(0, 40),
+      order_date: formatShiprocketDate(new Date()),
+      pickup_location: process.env.SHIPROCKET_PICKUP_LOCATION?.trim() || 'Primary',
+      comment: (body.orderInstructions || '').trim().slice(0, 250),
+      billing_customer_name: firstName,
+      billing_last_name: lastName,
+      billing_address: addr.line1.trim().slice(0, 190),
+      billing_address_2: (addr.line2 || '').trim().slice(0, 190),
+      billing_city: addr.city.trim().slice(0, 60),
+      billing_pincode: addr.postalCode.trim().replace(/\s+/g, '').slice(0, 12),
+      billing_state: addr.state.trim().slice(0, 60),
+      billing_country: 'India',
+      billing_email: (body.customerEmail || 'care@stylesindia.in').trim().slice(0, 120),
+      billing_phone: phoneDigits,
+      shipping_is_billing: true,
+      order_items: body.items.slice(0, 30).map((item, idx) => ({
+        name: (item.title || `Item ${idx + 1}`).trim().slice(0, 120),
+        sku: (item.sku || `SI-${idx + 1}`).trim().slice(0, 50),
+        units: Math.max(1, Math.round(Number(item.quantity) || 1)),
+        selling_price: Math.max(1, Number(item.unitPrice) || 1),
+        discount: 0,
+        tax: 0,
+      })),
+      payment_method: body.paymentMethod === 'COD' ? 'COD' : 'Prepaid',
+      sub_total: Math.max(1, Number(body.totalAmount ?? body.subtotal) || 1),
+      length,
+      breadth,
+      height,
+      weight,
+    };
+
+    const channelId = process.env.SHIPROCKET_CHANNEL_ID?.trim();
+    if (channelId) {
+      payload.channel_id = channelId;
+    }
+
+    const createResp = await shiprocketFetch('/orders/create/adhoc', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+
+    const createData = (await createResp.json().catch(() => ({}))) as {
+      order_id?: number | string;
+      shipment_id?: number | string;
+      status?: string;
+      awb_code?: string;
+      courier_name?: string;
+      message?: string;
+      errors?: Record<string, string[]>;
+    };
+
+    if (!createResp.ok || !createData.order_id) {
+      console.error('Shiprocket create order error:', createResp.status, createData);
+      const detail =
+        createData.message ||
+        (createData.errors ? Object.values(createData.errors).flat().join(' ') : '') ||
+        'Shiprocket rejected the shipment request.';
+      return res.status(502).json({ error: detail });
+    }
+
+    const shiprocketOrderId = String(createData.order_id);
+    const shipmentId = createData.shipment_id ? String(createData.shipment_id) : '';
+    let awbCode = createData.awb_code ? String(createData.awb_code) : '';
+    let courierName = createData.courier_name ? String(createData.courier_name) : '';
+
+    // Attempt automatic AWB assignment if shipment exists and no AWB was assigned yet
+    if (shipmentId && !awbCode) {
+      try {
+        const awbResp = await shiprocketFetch('/courier/assign/awb', {
+          method: 'POST',
+          body: JSON.stringify({ shipment_id: Number(shipmentId) || shipmentId }),
+        });
+        const awbData = (await awbResp.json().catch(() => ({}))) as {
+          response?: {
+            data?: {
+              awb_code?: string;
+              courier_name?: string;
+            };
+          };
+        };
+        if (awbResp.ok && awbData.response?.data?.awb_code) {
+          awbCode = String(awbData.response.data.awb_code);
+          courierName = awbData.response.data.courier_name
+            ? String(awbData.response.data.courier_name)
+            : courierName;
+        }
+      } catch (awbErr) {
+        console.warn('Shiprocket auto AWB assignment skipped:', awbErr);
+      }
+    }
+
+    const trackingUrl = awbCode ? `https://shiprocket.co/tracking/${encodeURIComponent(awbCode)}` : '';
+
+    return res.status(201).json({
+      configured: true,
+      deliveryPartner: 'Shiprocket',
+      shiprocketOrderId,
+      shipmentId,
+      awbCode,
+      courierName,
+      trackingUrl,
+      status: createData.status || 'NEW',
+    });
+  } catch (err) {
+    console.error('Shiprocket create-shipment error:', err);
+    return res.status(500).json({
+      error: err instanceof Error ? err.message : 'Unable to create Shiprocket shipment right now.',
+    });
+  }
+});
+
+app.post('/api/shipping/shiprocket/track', async (req: Request, res: Response) => {
+  try {
+    const adminUser = await verifyAdminBearerToken(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(401).json({ error: 'Administrator authentication required.' });
+    }
+    if (!isShiprocketConfigured()) {
+      return res.status(400).json({
+        configured: false,
+        error: 'Shiprocket API credentials are not configured on the server.',
+      });
+    }
+
+    const { awbCode } = req.body as { awbCode?: string };
+    const cleanAwb = typeof awbCode === 'string' ? awbCode.trim().replace(/[^a-zA-Z0-9_-]/g, '') : '';
+    if (!cleanAwb) {
+      return res.status(400).json({ error: 'Please provide a valid AWB tracking number.' });
+    }
+
+    const trackResp = await shiprocketFetch(`/courier/track/awb/${encodeURIComponent(cleanAwb)}`);
+    const trackJson = (await trackResp.json().catch(() => ({}))) as {
+      tracking_data?: {
+        track_url?: string;
+        etd?: string;
+        shipment_track?: { current_status?: string; courier_name?: string; edd?: string }[];
+        shipment_track_activities?: { date?: string; activity?: string; location?: string }[];
+        error?: string;
+      };
+    };
+
+    if (!trackResp.ok) {
+      return res.status(502).json({ error: 'Unable to fetch live Shiprocket tracking right now.' });
+    }
+
+    const td = trackJson.tracking_data;
+    const summary = td?.shipment_track?.[0];
+    return res.json({
+      awbCode: cleanAwb,
+      currentStatus: summary?.current_status || td?.error || 'Awaiting courier scan',
+      courierName: summary?.courier_name || '',
+      etd: summary?.edd || td?.etd || '',
+      trackingUrl: td?.track_url || `https://shiprocket.co/tracking/${encodeURIComponent(cleanAwb)}`,
+      activities: (td?.shipment_track_activities || []).slice(0, 6).map((act) => ({
+        date: String(act.date || '').slice(0, 40),
+        activity: String(act.activity || '').slice(0, 200),
+        location: String(act.location || '').slice(0, 100),
+      })),
+    });
+  } catch (err) {
+    console.error('Shiprocket track error:', err);
+    return res.status(500).json({
+      error: err instanceof Error ? err.message : 'Unable to retrieve Shiprocket tracking.',
+    });
+  }
+});
+
 // Return JSON 404 for unknown API endpoints instead of SPA HTML
 app.all('/api/*', (_req: Request, res: Response) => {
   res.status(404).json({ error: 'API endpoint not found.' });

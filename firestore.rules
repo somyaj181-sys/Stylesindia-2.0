@@ -214,6 +214,8 @@ service cloud.firestore {
         'shippingAddress', 'items', 'subtotal', 'discountAmount', 'couponCode',
         'deliveryCharge', 'totalAmount', 'paymentMethod', 'paymentStatus',
         'razorpayOrderId', 'razorpayPaymentId', 'status', 'trackingNote',
+        'orderInstructions', 'deliveryPartner', 'shiprocketOrderId',
+        'shiprocketShipmentId', 'awbCode', 'courierName', 'trackingUrl',
         'createdAt', 'updatedAt'
       ]) &&
       isBoundedString(data.orderNumber, 4, 40) &&
@@ -234,6 +236,13 @@ service cloud.firestore {
       isOptionalString(data, 'razorpayPaymentId', 100) &&
       data.status in ['Order Placed', 'Confirmed', 'Processing', 'Shipped', 'Out for Delivery', 'Delivered', 'Cancelled'] &&
       isOptionalString(data, 'trackingNote', 300) &&
+      isOptionalString(data, 'orderInstructions', 500) &&
+      isOptionalString(data, 'deliveryPartner', 60) &&
+      isOptionalString(data, 'shiprocketOrderId', 80) &&
+      isOptionalString(data, 'shiprocketShipmentId', 80) &&
+      isOptionalString(data, 'awbCode', 80) &&
+      isOptionalString(data, 'courierName', 120) &&
+      isOptionalString(data, 'trackingUrl', 400) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }

@@ -34,6 +34,7 @@ import { formatINR } from '../utils/recommendations';
 import { IMG_KIDS_MAROON, IMG_WOMEN_IVORY } from '../data/seedCatalog';
 import { SmartImage } from '../components/SmartImage';
 import { uploadProductImageFile } from '../lib/imageUpload';
+import { AdminOrdersTab } from '../components/AdminOrdersTab';
 
 interface AdminDashboardPageProps {
   onNavigate: (path: string) => void;
@@ -111,11 +112,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
     adminSaveCategory,
     adminDeleteCategory,
     adminUpdateOrderStatus,
+    adminUpdateOrderShipment,
     adminUpdateTicket,
     adminSaveCoupon,
     adminDeleteCoupon,
     adminModerateReview,
     adminSaveSiteSettings,
+    notify,
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
@@ -147,7 +150,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
   });
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(siteSettings);
   const [ticketReplies, setTicketReplies] = useState<Record<string, string>>({});
-  const [orderNotes, setOrderNotes] = useState<Record<string, string>>({});
 
   React.useEffect(() => {
     setSettingsDraft(siteSettings);
@@ -1132,70 +1134,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
 
           {/* 4. ORDER MANAGEMENT */}
           {activeTab === 'orders' && (
-            <div className="space-y-4">
-              <h2 className="font-serif text-2xl text-[#2C1E18]">Order Management</h2>
-              {allOrders.length === 0 ? (
-                <p className="text-sm text-[#6B584C] bg-[#FBF9F5] border border-[#E6DCCE] p-6">
-                  No orders have been placed yet.
-                </p>
-              ) : (
-                allOrders.map((ord) => (
-                  <div key={ord.id} className="bg-[#FBF9F5] border border-[#E6DCCE] p-6 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="font-mono text-sm font-medium text-[#7A2331]">
-                          #{ord.orderNumber}
-                        </p>
-                        <p className="text-xs text-[#6B584C]">
-                          {ord.customerName} ({ord.customerEmail}) · {ord.paymentMethod} /{' '}
-                          {ord.paymentStatus}
-                        </p>
-                      </div>
-                      <p className="text-base font-semibold tabular-nums">
-                        {formatINR(ord.totalAmount)}
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                      <select
-                        value={ord.status}
-                        onChange={(e) =>
-                          void adminUpdateOrderStatus(
-                            ord.id,
-                            e.target.value as OrderStatus,
-                            orderNotes[ord.id]
-                          )
-                        }
-                        className="sm:col-span-4 bg-white border border-[#E6DCCE] px-3 py-2 text-xs font-medium"
-                      >
-                        {ORDER_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="text"
-                        placeholder="Optional tracking update note..."
-                        value={orderNotes[ord.id] ?? ord.trackingNote ?? ''}
-                        onChange={(e) =>
-                          setOrderNotes((prev) => ({ ...prev, [ord.id]: e.target.value }))
-                        }
-                        className="sm:col-span-6 bg-white border border-[#E6DCCE] px-3 py-2 text-xs"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void adminUpdateOrderStatus(ord.id, ord.status, orderNotes[ord.id])
-                        }
-                        className="sm:col-span-2 py-2 bg-[#2C1E18] text-white text-xs font-medium hover:bg-[#7A2331]"
-                      >
-                        Save Note
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+            <AdminOrdersTab
+              orders={allOrders}
+              onUpdateStatus={adminUpdateOrderStatus}
+              onUpdateShipment={adminUpdateOrderShipment}
+              notify={notify}
+            />
           )}
 
           {/* 5. CUSTOMER MANAGEMENT */}

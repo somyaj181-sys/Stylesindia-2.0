@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Heart, LogOut, MapPin, Package, Search, ShoppingBag, Trash2 } from 'lucide-react';
+import { Check, ExternalLink, Heart, LogOut, MapPin, Package, Search, ShoppingBag, Trash2, Truck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { Order, OrderStatus } from '../types/store';
 import { formatINR } from '../utils/recommendations';
@@ -52,6 +52,38 @@ function OrderTimeline({ order }: { order: Order }) {
         })}
       </div>
       {order.trackingNote && <p className="text-xs text-[#6B584C]">{order.trackingNote}</p>}
+      {(order.deliveryPartner || order.awbCode || order.courierName || order.trackingUrl) && (
+        <div className="bg-white border border-[#E6DCCE] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex items-start gap-2.5 text-[#2C1E18]">
+            <Truck className="w-4 h-4 text-[#7A2331] shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="font-medium">
+                Delivery Partner: {order.deliveryPartner || 'Shiprocket'}
+                {order.courierName ? ` · ${order.courierName}` : ''}
+              </p>
+              {order.awbCode && (
+                <p className="text-[#6B584C] font-mono">AWB: {order.awbCode}</p>
+              )}
+            </div>
+          </div>
+          {order.trackingUrl && (
+            <a
+              href={order.trackingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 bg-[#7A2331] text-white text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#5F1924]"
+            >
+              <span>Track Shipment</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          )}
+        </div>
+      )}
+      {order.orderInstructions && (
+        <div className="bg-[#FAF7F2] border border-[#E6DCCE] p-3 text-xs text-[#2C1E18]">
+          <strong className="font-medium">Your Order Instructions:</strong> {order.orderInstructions}
+        </div>
+      )}
     </div>
   );
 }

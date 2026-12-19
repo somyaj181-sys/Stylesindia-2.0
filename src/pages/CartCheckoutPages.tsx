@@ -256,6 +256,7 @@ export const CheckoutPage: React.FC<
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('');
   const [postalCode, setPostalCode] = useState('');
+  const [orderInstructions, setOrderInstructions] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('RAZORPAY');
   const [couponCode, setCouponCode] = useState(initialCouponCode);
   const [submitting, setSubmitting] = useState(false);
@@ -342,6 +343,7 @@ export const CheckoutPage: React.FC<
     paymentStatus,
     razorpayOrderId,
     razorpayPaymentId,
+    orderInstructions,
   });
 
   const handleCheckoutSubmit = async (e: React.FormEvent) => {
@@ -689,6 +691,23 @@ export const CheckoutPage: React.FC<
                   className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2.5 text-sm"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                Order &amp; Delivery Instructions (Optional)
+              </label>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={orderInstructions}
+                onChange={(e) => setOrderInstructions(e.target.value)}
+                placeholder="Add tailoring notes, gift wrapping requests, preferred delivery timing, or landmark/gate instructions..."
+                className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2.5 text-sm"
+              />
+              <p className="text-[11px] text-[#6B584C] mt-1 text-right tabular-nums">
+                {orderInstructions.length}/500
+              </p>
             </div>
           </div>
 

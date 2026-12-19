@@ -116,6 +116,7 @@ interface StoreContextValue {
     paymentStatus: 'PENDING' | 'PAID';
     razorpayOrderId?: string;
     razorpayPaymentId?: string;
+    orderInstructions?: string;
   }) => Promise<Order>;
   cancelOrder: (orderId: string, reason?: string) => Promise<void>;
   submitReview: (payload: { productId: string; rating: number; title: string; comment: string }) => Promise<void>;
@@ -137,6 +138,19 @@ interface StoreContextValue {
   adminSaveCategory: (category: Omit<Category, 'id'> & { id?: string }) => Promise<void>;
   adminDeleteCategory: (categoryId: string) => Promise<void>;
   adminUpdateOrderStatus: (orderId: string, status: OrderStatus, trackingNote?: string) => Promise<void>;
+  adminUpdateOrderShipment: (
+    orderId: string,
+    shipment: {
+      deliveryPartner?: string;
+      shiprocketOrderId?: string;
+      shiprocketShipmentId?: string;
+      awbCode?: string;
+      courierName?: string;
+      trackingUrl?: string;
+      status?: OrderStatus;
+      trackingNote?: string;
+    }
+  ) => Promise<void>;
   adminUpdateTicket: (ticketId: string, status: SupportTicketStatus, adminReply: string) => Promise<void>;
   adminSaveCoupon: (coupon: Omit<Coupon, 'id'> & { id?: string }) => Promise<void>;
   adminDeleteCoupon: (couponId: string) => Promise<void>;
@@ -991,6 +1005,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         razorpayOrderId: (payload.razorpayOrderId || '').slice(0, 100),
         razorpayPaymentId: (payload.razorpayPaymentId || '').slice(0, 100),
         status,
+        orderInstructions: (payload.orderInstructions || '').trim().slice(0, 500),
         trackingNote:
           payload.paymentMethod === 'RAZORPAY'
             ? 'Payment verified via Razorpay. Your order is queued for quality check at our Jaipur atelier.'
@@ -1265,6 +1280,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [isAdmin, notify]
   );
 
+  const adminUpdateOrderShipment: StoreContextValue['adminUpdateOrderShipment'] = useCallback(
+    async (orderId, shipment) => {
+      if (!isAdmin) return;
+      try {
+        const cleanUrl = (shipment.trackingUrl || '').trim();
+        const safeUrl =
+          cleanUrl && (cleanUrl.startsWith('https://') || cleanUrl.startsWith('http://'))
+            ? cleanUrl.slice(0, 400)
+            : '';
+
+        const updatePayload: Record<string, unknown> = {
+          deliveryPartner: (shipment.deliveryPartner || 'Shiprocket').trim().slice(0, 60),
+          shiprocketOrderId: (shipment.shiprocketOrderId || '').trim().slice(0, 80),
+          shiprocketShipmentId: (shipment.shiprocketShipmentId || '').trim().slice(0, 80),
+          awbCode: (shipment.awbCode || '').trim().slice(0, 80),
+          courierName: (shipment.courierName || '').trim().slice(0, 120),
+          trackingUrl: safeUrl,
+          updatedAt: serverTimestamp(),
+        };
+        if (shipment.status) {
+          updatePayload.status = shipment.status;
+        }
+        if (shipment.trackingNote !== undefined) {
+          updatePayload.trackingNote = shipment.trackingNote.trim().slice(0, 300);
+        }
+        await updateDoc(doc(db, 'orders', orderId), updatePayload);
+        notify('Shiprocket dispatch details saved.', 'success');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+      }
+    },
+    [isAdmin, notify]
+  );
+
   const adminUpdateTicket = useCallback(
     async (ticketId: string, status: SupportTicketStatus, adminReply: string) => {
       if (!isAdmin) return;
@@ -1408,6 +1457,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminSaveCategory,
       adminDeleteCategory,
       adminUpdateOrderStatus,
+      adminUpdateOrderShipment,
       adminUpdateTicket,
       adminSaveCoupon,
       adminDeleteCoupon,
@@ -1469,6 +1519,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminSaveCategory,
       adminDeleteCategory,
       adminUpdateOrderStatus,
+      adminUpdateOrderShipment,
       adminUpdateTicket,
       adminSaveCoupon,
       adminDeleteCoupon,
