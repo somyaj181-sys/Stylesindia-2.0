@@ -21,7 +21,7 @@ StylesIndia is a full-stack React + Express + Firebase application. Use **Option
    - `RAZORPAY_KEY_ID=rzp_live_...` *(optional; leave empty to use the built-in verified sandbox checkout)*
    - `RAZORPAY_KEY_SECRET=...` *(optional)*
 3. **Hostinger Node.js Settings**:
-   - **Node.js Version**: `18.x`, `20.x`, or `22.x`
+   - **Node.js Version**: `22.x` (22.13+ required by Vite 8 / `@google/genai`; Node 18 will fail during build)
    - **Build Command**: `npm install && npm run build`
      *(This builds the React storefront into `dist/` and compiles `server.ts` into `server.js`.)*
    - **Start Command / Entry File**: `npm start` (or `server.js`)

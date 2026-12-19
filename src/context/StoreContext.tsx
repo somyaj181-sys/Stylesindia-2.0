@@ -212,7 +212,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setToasts((prev) => [...prev.slice(-3), { id, message, type }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4200);
+    }, type === 'error' ? 10000 : 4200);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -616,7 +616,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       notify('Welcome to StylesIndia.', 'success');
     } catch (err) {
       console.error('Sign in failed:', err);
-      notify('Sign-in was cancelled or blocked. Please try again.', 'error');
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/unauthorized-domain') {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        notify(
+          `Domain "${host}" is not authorized in Firebase (auth/unauthorized-domain). Add "${host}" under Authentication → Settings → Authorized domains.`,
+          'error'
+        );
+      } else if (code === 'auth/popup-blocked') {
+        notify('Sign-in popup was blocked by your browser (auth/popup-blocked). Please allow popups for this site and try again.', 'error');
+      } else if (code === 'auth/popup-closed-by-user') {
+        notify('Sign-in window was closed before completing login (auth/popup-closed-by-user).', 'info');
+      } else if (code === 'auth/cancelled-popup-request') {
+        notify('Another sign-in window is already open (auth/cancelled-popup-request). Please close it and try again.', 'info');
+      } else if (code === 'auth/operation-not-allowed') {
+        notify('Google Sign-In is disabled in Firebase Authentication settings (auth/operation-not-allowed).', 'error');
+      } else if (code === 'auth/network-request-failed') {
+        notify('Network error during sign-in (auth/network-request-failed). Please check your connection and try again.', 'error');
+      } else {
+        const detail = (err as { message?: string })?.message || '';
+        notify(`Sign-in failed${code ? ` (${code})` : ''}${detail && !code ? `: ${detail.slice(0, 120)}` : ''}.`, 'error');
+      }
     }
   }, [notify]);
 

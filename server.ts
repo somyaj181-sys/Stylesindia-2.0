@@ -539,11 +539,13 @@ async function startServer() {
         setHeaders(res, filePath) {
           if (filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache');
+            res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
           }
         },
       })
     );
     app.get('*', (_req, res) => {
+      res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
