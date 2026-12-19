@@ -1390,19 +1390,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const adminSaveSiteSettings = useCallback(
     async (settings: SiteSettings) => {
       if (!isAdmin) return;
+      const sanitizeUrl = (val?: string) => {
+        const t = (val || '').trim();
+        if (t && (t.startsWith('https://') || t.startsWith('http://'))) {
+          return t.slice(0, 240);
+        }
+        return '';
+      };
       try {
         await setDoc(doc(db, 'siteSettings', 'storefront'), {
-          announcementText: settings.announcementText.trim().slice(0, 240),
-          heroHeadline: settings.heroHeadline.trim().slice(0, 160),
-          heroSubheadline: settings.heroSubheadline.trim().slice(0, 400),
-          freeShippingThreshold: Number(settings.freeShippingThreshold) || 4999,
-          flatDeliveryCharge: Number(settings.flatDeliveryCharge) || 199,
-          chatbotWelcomeMessage: settings.chatbotWelcomeMessage.trim().slice(0, 500),
-          chatbotTone: settings.chatbotTone.trim().slice(0, 200),
-          recommendationBoostCategory: settings.recommendationBoostCategory.slice(0, 120),
+          announcementText: (settings.announcementText || '').trim().slice(0, 240),
+          heroEyebrow: (settings.heroEyebrow || '').trim().slice(0, 100),
+          heroHeadline: (settings.heroHeadline || '').trim().slice(0, 160),
+          heroSubheadline: (settings.heroSubheadline || '').trim().slice(0, 400),
+          businessName: (settings.businessName || '').trim().slice(0, 120),
+          contactEmail: (settings.contactEmail || '').trim().slice(0, 160),
+          contactPhone: (settings.contactPhone || '').trim().slice(0, 40),
+          businessHours: (settings.businessHours || '').trim().slice(0, 120),
+          storeTitle: (settings.storeTitle || '').trim().slice(0, 120),
+          storeAddress: (settings.storeAddress || '').trim().slice(0, 400),
+          footerTagline: (settings.footerTagline || '').trim().slice(0, 400),
+          aboutHeadline: (settings.aboutHeadline || '').trim().slice(0, 180),
+          aboutBody: (settings.aboutBody || '').trim().slice(0, 1200),
+          instagramUrl: sanitizeUrl(settings.instagramUrl),
+          pinterestUrl: sanitizeUrl(settings.pinterestUrl),
+          facebookUrl: sanitizeUrl(settings.facebookUrl),
+          freeShippingThreshold: Math.max(0, Number(settings.freeShippingThreshold) || 0),
+          flatDeliveryCharge: Math.max(0, Number(settings.flatDeliveryCharge) || 0),
+          chatbotWelcomeMessage: (settings.chatbotWelcomeMessage || '').trim().slice(0, 500),
+          chatbotTone: (settings.chatbotTone || '').trim().slice(0, 200),
+          recommendationBoostCategory: (settings.recommendationBoostCategory || '').slice(0, 120),
           updatedAt: serverTimestamp(),
         });
-        notify('Storefront & assistant settings saved.', 'success');
+        notify('Storefront content & address saved.', 'success');
       } catch (err) {
         handleFirestoreError(err, OperationType.WRITE, 'siteSettings/storefront');
       }

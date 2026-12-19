@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, Edit3 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { CUSTOMER_TESTIMONIALS, HERO_BANNER_IMAGE } from '../data/seedCatalog';
 import { getPersonalizedRecommendations } from '../utils/recommendations';
@@ -16,6 +16,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
   const {
     products,
     categories,
+    isAdmin,
     siteSettings,
     styleProfile,
     cart,
@@ -75,9 +76,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <div className="absolute inset-0 bg-gradient-to-t from-[#1F1410]/90 via-[#2C1E18]/45 to-[#2C1E18]/15" />
 
         <div className="relative z-10 w-full max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => onNavigate('/admin?tab=settings')}
+              className="mb-4 px-3.5 py-1.5 bg-[#FAF7F2]/95 text-[#2C1E18] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-white transition-colors"
+            >
+              <Edit3 className="w-3.5 h-3.5 text-[#7A2331]" />
+              <span>Edit Content</span>
+            </button>
+          )}
           <div className="max-w-2xl">
             <p className="text-xs tracking-[0.22em] text-[#E6DCCE] mb-3">
-              Jaipur · Varanasi · Lucknow Atelier
+              {siteSettings.heroEyebrow || 'Jaipur · Varanasi · Lucknow Atelier'}
             </p>
             <h1 className="font-serif text-4xl sm:text-5xl lg:text-[60px] leading-[1.08] font-medium text-[#FAF7F2] mb-5">
               {siteSettings.heroHeadline}

@@ -206,8 +206,21 @@ export interface Coupon {
 
 export interface SiteSettings {
   announcementText: string;
+  heroEyebrow?: string;
   heroHeadline: string;
   heroSubheadline: string;
+  businessName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  businessHours?: string;
+  storeTitle?: string;
+  storeAddress?: string;
+  footerTagline?: string;
+  aboutHeadline?: string;
+  aboutBody?: string;
+  instagramUrl?: string;
+  pinterestUrl?: string;
+  facebookUrl?: string;
   freeShippingThreshold: number;
   flatDeliveryCharge: number;
   chatbotWelcomeMessage: string;

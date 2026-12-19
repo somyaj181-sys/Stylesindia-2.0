@@ -165,7 +165,7 @@ function StylesIndiaShell() {
     }
     if (path === '/wishlist') return <WishlistPage onNavigate={navigate} />;
     if (path === '/about') return <AboutUsPage onNavigate={navigate} />;
-    if (path === '/contact') return <ContactUsPage />;
+    if (path === '/contact') return <ContactUsPage onNavigate={navigate} />;
     if (path === '/support') return <CustomerSupportPage />;
     if (path === '/faqs') return <FaqPage onNavigate={navigate} />;
     if (path === '/privacy-policy') return <PolicyPage slug="privacy" />;
@@ -173,7 +173,9 @@ function StylesIndiaShell() {
     if (path === '/return-refund-policy') return <PolicyPage slug="returns" />;
     if (path === '/shipping-policy') return <PolicyPage slug="shipping" />;
     if (path === '/cookie-policy') return <PolicyPage slug="cookies" />;
-    if (path === '/admin') return <AdminDashboardPage onNavigate={navigate} />;
+    if (path === '/admin') {
+      return <AdminDashboardPage onNavigate={navigate} initialTab={params.get('tab') || undefined} />;
+    }
 
     return <HomePage onNavigate={navigate} />;
   }, [route, navigate, checkoutCoupon, confirmedOrder]);

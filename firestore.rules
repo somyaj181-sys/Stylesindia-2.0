@@ -296,13 +296,29 @@ service cloud.firestore {
     function isValidSiteSettings(data) {
       return data.keys().hasAll(['updatedAt']) &&
       data.keys().hasOnly([
-        'announcementText', 'heroHeadline', 'heroSubheadline',
+        'announcementText', 'heroEyebrow', 'heroHeadline', 'heroSubheadline',
+        'businessName', 'contactEmail', 'contactPhone', 'businessHours',
+        'storeTitle', 'storeAddress', 'footerTagline', 'aboutHeadline',
+        'aboutBody', 'instagramUrl', 'pinterestUrl', 'facebookUrl',
         'freeShippingThreshold', 'flatDeliveryCharge', 'chatbotWelcomeMessage',
         'chatbotTone', 'recommendationBoostCategory', 'updatedAt'
       ]) &&
       isOptionalString(data, 'announcementText', 240) &&
+      isOptionalString(data, 'heroEyebrow', 100) &&
       isOptionalString(data, 'heroHeadline', 160) &&
       isOptionalString(data, 'heroSubheadline', 400) &&
+      isOptionalString(data, 'businessName', 120) &&
+      isOptionalString(data, 'contactEmail', 160) &&
+      isOptionalString(data, 'contactPhone', 40) &&
+      isOptionalString(data, 'businessHours', 120) &&
+      isOptionalString(data, 'storeTitle', 120) &&
+      isOptionalString(data, 'storeAddress', 400) &&
+      isOptionalString(data, 'footerTagline', 400) &&
+      isOptionalString(data, 'aboutHeadline', 180) &&
+      isOptionalString(data, 'aboutBody', 1200) &&
+      isOptionalString(data, 'instagramUrl', 240) &&
+      isOptionalString(data, 'pinterestUrl', 240) &&
+      isOptionalString(data, 'facebookUrl', 240) &&
       (!('freeShippingThreshold' in data) || (data.freeShippingThreshold is number && data.freeShippingThreshold >= 0)) &&
       (!('flatDeliveryCharge' in data) || (data.flatDeliveryCharge is number && data.flatDeliveryCharge >= 0)) &&
       isOptionalString(data, 'chatbotWelcomeMessage', 500) &&

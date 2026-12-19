@@ -1,123 +1,173 @@
 import React, { useState } from 'react';
-import { ChevronDown, Mail, MapPin, Phone } from 'lucide-react';
+import { ChevronDown, Edit3, Mail, MapPin, Phone } from 'lucide-react';
 import { FAQ_ITEMS, HERO_BANNER_IMAGE, IMG_WOMEN_IVORY } from '../data/seedCatalog';
 import { useStore } from '../context/StoreContext';
 import { SmartImage } from '../components/SmartImage';
 import { SupportTicketForm } from '../components/AssistantAndSupportWidgets';
 
-export const AboutUsPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => (
-  <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-14">
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-      <div className="lg:col-span-6 space-y-5">
-        <p className="text-xs tracking-[0.2em] text-[#B89352]">Our Heritage</p>
-        <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18] leading-tight">
-          Weaving India’s Living Craft Into Family Heirloom Wear
-        </h1>
-        <p className="text-sm sm:text-base text-[#6B584C] leading-relaxed">
-          Founded with a singular devotion to authentic Indian textiles, StylesIndia bridges master
-          craft clusters in Jaipur, Varanasi, and Lucknow with families preparing for weddings,
-          festivals, and milestone celebrations.
-        </p>
-        <p className="text-sm sm:text-base text-[#6B584C] leading-relaxed">
-          We focus intentionally on two signature disciplines: three-piece Ladies’ Unstitched
-          Embroidered Suits cut with generous yardage for custom tailoring, and structured Kids’
-          Jodhpuri Suits lined in soft breathable cotton mulmul so children enjoy royal elegance
-          without discomfort.
-        </p>
-        <button
-          type="button"
-          onClick={() => onNavigate('/shop')}
-          className="px-6 py-3 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924]"
-        >
-          Explore Our Collections
-        </button>
-      </div>
-      <div className="lg:col-span-6 aspect-[4/3] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden">
-        <SmartImage
-          src={HERO_BANNER_IMAGE}
-          alt="StylesIndia Heritage Atelier"
-          className="w-full h-full object-cover"
-        />
-      </div>
-    </div>
+export const AboutUsPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
+  const { siteSettings, isAdmin } = useStore();
+  const paragraphs = (siteSettings.aboutBody || '')
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
 
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 border-t border-[#E6DCCE] pt-12">
-      {[
-        {
-          title: '01. Jaipur Zardozi & Gota Patti',
-          desc: 'Hand-knotted metallic dabka, resham florals, and fine gota patti borders crafted in small batches on breathable Chanderi and raw silk.',
-        },
-        {
-          title: '02. Banarasi & Lucknowi Looms',
-          desc: 'Authentic katan silk floral jaals from Varanasi and shadow-work chikankari on pure georgette and mulmul from Lucknow.',
-        },
-        {
-          title: '03. Child-First Royal Tailoring',
-          desc: 'Every Kids’ Jodhpuri bandhgala features zero-itch cotton mulmul lining, rounded collar edges, and adjustable waist trousers.',
-        },
-      ].map((pillar) => (
-        <div key={pillar.title} className="bg-[#FBF9F5] border border-[#E6DCCE] p-7 space-y-2.5">
-          <h2 className="font-serif text-2xl text-[#2C1E18]">{pillar.title}</h2>
-          <p className="text-sm text-[#6B584C] leading-relaxed">{pillar.desc}</p>
-        </div>
-      ))}
-    </div>
-  </div>
-);
-
-export const ContactUsPage: React.FC = () => (
-  <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14">
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
-      <div className="lg:col-span-5 space-y-6">
-        <div>
-          <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">Atelier Concierge</p>
-          <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18] mb-3">Contact Us</h1>
-          <p className="text-sm text-[#6B584C] leading-relaxed">
-            Questions about unstitched fabric lengths, family wedding color coordination, or an
-            existing order? Reach our studio team directly or submit a tracked support ticket.
-          </p>
-        </div>
-
-        <div className="bg-[#FBF9F5] border border-[#E6DCCE] p-6 space-y-4 text-sm">
-          <div className="flex items-start gap-3">
-            <Mail className="w-4 h-4 text-[#B89352] mt-1 shrink-0" />
-            <div>
-              <p className="font-medium text-[#2C1E18]">Email Concierge</p>
-              <p className="text-[#6B584C]">care@stylesindia.in</p>
-            </div>
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-14">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        <div className="lg:col-span-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs tracking-[0.2em] text-[#B89352]">Our Heritage</p>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin?tab=settings')}
+                className="px-3 py-1.5 border border-[#7A2331]/40 text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Edit Content</span>
+              </button>
+            )}
           </div>
-          <div className="flex items-start gap-3">
-            <Phone className="w-4 h-4 text-[#B89352] mt-1 shrink-0" />
-            <div>
-              <p className="font-medium text-[#2C1E18]">Customer Care Line</p>
-              <p className="text-[#6B584C]">+91 141 402 8890 · Mon–Sat, 10:00 AM – 7:00 PM IST</p>
-            </div>
-          </div>
-          <div className="flex items-start gap-3">
-            <MapPin className="w-4 h-4 text-[#B89352] mt-1 shrink-0" />
-            <div>
-              <p className="font-medium text-[#2C1E18]">Jaipur Flagship Atelier</p>
-              <p className="text-[#6B584C]">42 Johari Heritage Arcade, C-Scheme, Jaipur, Rajasthan 302001</p>
-            </div>
-          </div>
+          <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18] leading-tight">
+            {siteSettings.aboutHeadline || 'Weaving India’s Living Craft Into Family Heirloom Wear'}
+          </h1>
+          {paragraphs.length > 0 ? (
+            paragraphs.map((para, i) => (
+              <p key={i} className="text-sm sm:text-base text-[#6B584C] leading-relaxed">
+                {para}
+              </p>
+            ))
+          ) : (
+            <p className="text-sm sm:text-base text-[#6B584C] leading-relaxed">
+              Founded with a singular devotion to authentic Indian textiles, StylesIndia brings
+              hand-embroidered unstitched suits and royal Kids’ Jodhpuri sets directly to families.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => onNavigate('/shop')}
+            className="px-6 py-3 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924]"
+          >
+            Explore Our Collections
+          </button>
         </div>
-
-        <div className="aspect-[4/3] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden hidden lg:block">
+        <div className="lg:col-span-6 aspect-[4/3] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden">
           <SmartImage
-            src={IMG_WOMEN_IVORY}
-            alt="StylesIndia Jaipur textile studio"
+            src={HERO_BANNER_IMAGE}
+            alt="StylesIndia Heritage Atelier"
             className="w-full h-full object-cover"
           />
         </div>
       </div>
 
-      <div className="lg:col-span-7 bg-[#FBF9F5] border border-[#E6DCCE] p-6 sm:p-8">
-        <h2 className="font-serif text-2xl text-[#2C1E18] mb-5">Send Us a Message</h2>
-        <SupportTicketForm />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 border-t border-[#E6DCCE] pt-12">
+        {[
+          {
+            title: '01. Jaipur Zardozi & Gota Patti',
+            desc: 'Hand-knotted metallic dabka, resham florals, and fine gota patti borders crafted in small batches on breathable Chanderi and raw silk.',
+          },
+          {
+            title: '02. Banarasi & Lucknowi Looms',
+            desc: 'Authentic katan silk floral jaals from Varanasi and shadow-work chikankari on pure georgette and mulmul from Lucknow.',
+          },
+          {
+            title: '03. Child-First Royal Tailoring',
+            desc: 'Every Kids’ Jodhpuri bandhgala features zero-itch cotton mulmul lining, rounded collar edges, and adjustable waist trousers.',
+          },
+        ].map((pillar) => (
+          <div key={pillar.title} className="bg-[#FBF9F5] border border-[#E6DCCE] p-7 space-y-2.5">
+            <h2 className="font-serif text-2xl text-[#2C1E18]">{pillar.title}</h2>
+            <p className="text-sm text-[#6B584C] leading-relaxed">{pillar.desc}</p>
+          </div>
+        ))}
       </div>
     </div>
-  </div>
-);
+  );
+};
+
+export const ContactUsPage: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNavigate }) => {
+  const { siteSettings, isAdmin } = useStore();
+  const email = siteSettings.contactEmail || 'care@stylesindia.in';
+  const phone = siteSettings.contactPhone || '+91 141 402 8890';
+  const hours = siteSettings.businessHours || 'Mon–Sat, 10:00 AM – 7:00 PM IST';
+  const storeTitle = siteSettings.storeTitle || 'Jaipur Flagship Atelier';
+  const storeAddress =
+    siteSettings.storeAddress || '42 Johari Heritage Arcade, C-Scheme, Jaipur, Rajasthan 302001';
+
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
+        <div className="lg:col-span-5 space-y-6">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <p className="text-xs tracking-[0.2em] text-[#B89352]">Atelier Concierge</p>
+              {isAdmin && onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/admin?tab=settings')}
+                  className="px-3 py-1.5 border border-[#7A2331]/40 text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit Address &amp; Content</span>
+                </button>
+              )}
+            </div>
+            <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18] mb-3">Contact Us</h1>
+            <p className="text-sm text-[#6B584C] leading-relaxed">
+              Questions about unstitched fabric lengths, family wedding color coordination, or an
+              existing order? Reach our studio team directly or submit a tracked support ticket.
+            </p>
+          </div>
+
+          <div className="bg-[#FBF9F5] border border-[#E6DCCE] p-6 space-y-4 text-sm">
+            <div className="flex items-start gap-3">
+              <Mail className="w-4 h-4 text-[#B89352] mt-1 shrink-0" />
+              <div>
+                <p className="font-medium text-[#2C1E18]">Email Concierge</p>
+                <a href={`mailto:${email}`} className="text-[#6B584C] hover:text-[#7A2331]">
+                  {email}
+                </a>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <Phone className="w-4 h-4 text-[#B89352] mt-1 shrink-0" />
+              <div>
+                <p className="font-medium text-[#2C1E18]">Customer Care Line</p>
+                <p className="text-[#6B584C]">
+                  <a href={`tel:${phone}`} className="hover:text-[#7A2331]">
+                    {phone}
+                  </a>
+                  {hours ? ` · ${hours}` : ''}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-start gap-3">
+              <MapPin className="w-4 h-4 text-[#B89352] mt-1 shrink-0" />
+              <div>
+                <p className="font-medium text-[#2C1E18]">{storeTitle}</p>
+                <p className="text-[#6B584C] whitespace-pre-line">{storeAddress}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="aspect-[4/3] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden hidden lg:block">
+            <SmartImage
+              src={IMG_WOMEN_IVORY}
+              alt={storeTitle}
+              className="w-full h-full object-cover"
+            />
+          </div>
+        </div>
+
+        <div className="lg:col-span-7 bg-[#FBF9F5] border border-[#E6DCCE] p-6 sm:p-8">
+          <h2 className="font-serif text-2xl text-[#2C1E18] mb-5">Send Us a Message</h2>
+          <SupportTicketForm />
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const CustomerSupportPage: React.FC = () => {
   const { user, supportTickets } = useStore();

@@ -1,10 +1,25 @@
 import React from 'react';
+import { Edit3 } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
 
 interface FooterProps {
   onNavigate: (path: string) => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
+  const { siteSettings, isAdmin } = useStore();
+  const email = siteSettings.contactEmail || 'care@stylesindia.in';
+  const phone = siteSettings.contactPhone || '+91 141 402 8890';
+  const address =
+    siteSettings.storeAddress || '42 Johari Heritage Arcade, C-Scheme, Jaipur, Rajasthan 302001';
+  const tagline =
+    siteSettings.footerTagline ||
+    'Discover Your Style. Wear Your Elegance. Artisanal Ladies’ Unstitched Embroidered Suits and tailored Kids’ Jodhpuri Suits crafted across Jaipur, Varanasi, and Lucknow.';
+  const businessName = siteSettings.businessName || 'StylesIndia Couture Private Limited';
+  const ig = siteSettings.instagramUrl || 'https://instagram.com';
+  const pin = siteSettings.pinterestUrl || 'https://pinterest.com';
+  const fb = siteSettings.facebookUrl || 'https://facebook.com';
+
   return (
     <footer className="bg-[#2C1E18] text-[#E6DCCE] border-t border-[#B89352]/25 mt-20">
       <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-14">
@@ -12,13 +27,26 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
           {/* Column 1: Brand & Heritage */}
           <div className="space-y-4">
             <h2 className="font-serif text-3xl text-[#FAF7F2]">StylesIndia</h2>
-            <p className="text-sm text-[#E6DCCE]/80 leading-relaxed">
-              Discover Your Style. Wear Your Elegance. Artisanal Ladies’ Unstitched Embroidered
-              Suits and tailored Kids’ Jodhpuri Suits crafted across Jaipur, Varanasi, and Lucknow.
-            </p>
-            <p className="text-xs text-[#B89352]">
-              Atelier Care: <a href="mailto:care@stylesindia.in" className="underline hover:text-white">care@stylesindia.in</a>
-            </p>
+            <p className="text-sm text-[#E6DCCE]/80 leading-relaxed">{tagline}</p>
+            <div className="space-y-1 text-xs text-[#E6DCCE]/75">
+              <p>{address}</p>
+              <p className="text-[#B89352]">
+                <a href={`mailto:${email}`} className="underline hover:text-white">
+                  {email}
+                </a>
+                {phone ? ` · ${phone}` : ''}
+              </p>
+            </div>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin?tab=settings')}
+                className="px-3 py-1.5 border border-[#B89352]/50 text-[#FAF7F2] text-xs inline-flex items-center gap-1.5 hover:bg-[#B89352] hover:text-[#2C1E18] transition-colors"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Edit Content &amp; Address</span>
+              </button>
+            )}
           </div>
 
           {/* Column 2: Collections & Account */}
@@ -116,15 +144,15 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
               </li>
             </ul>
             <div className="mt-5 pt-4 border-t border-[#E6DCCE]/15 flex items-center gap-4 text-xs text-[#B89352]">
-              <a href="https://instagram.com" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">
+              <a href={ig} target="_blank" rel="noreferrer" className="hover:text-white transition-colors">
                 Instagram
               </a>
               <span aria-hidden="true">·</span>
-              <a href="https://pinterest.com" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">
+              <a href={pin} target="_blank" rel="noreferrer" className="hover:text-white transition-colors">
                 Pinterest
               </a>
               <span aria-hidden="true">·</span>
-              <a href="https://facebook.com" target="_blank" rel="noreferrer" className="hover:text-white transition-colors">
+              <a href={fb} target="_blank" rel="noreferrer" className="hover:text-white transition-colors">
                 Facebook
               </a>
             </div>
@@ -132,7 +160,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         </div>
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#E6DCCE]/65">
-          <p>© {new Date().getFullYear()} StylesIndia Couture Private Limited. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} {businessName}. All rights reserved.</p>
           <p>Handcrafted Indian Ethnic Wear · Secure COD &amp; Razorpay Checkout</p>
         </div>
       </div>

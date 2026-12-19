@@ -38,6 +38,7 @@ import { AdminOrdersTab } from '../components/AdminOrdersTab';
 
 interface AdminDashboardPageProps {
   onNavigate: (path: string) => void;
+  initialTab?: string;
 }
 
 type AdminTab =
@@ -92,7 +93,10 @@ const EMPTY_PRODUCT_FORM = {
   isBestSeller: false,
 };
 
-export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNavigate }) => {
+export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
+  onNavigate,
+  initialTab,
+}) => {
   const {
     user,
     isAdmin,
@@ -121,7 +125,29 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
     notify,
   } = useStore();
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
+  const validTabs: AdminTab[] = [
+    'analytics',
+    'products',
+    'categories',
+    'orders',
+    'customers',
+    'tickets',
+    'coupons',
+    'reviews',
+    'settings',
+  ];
+  const resolvedInitialTab: AdminTab =
+    initialTab && validTabs.includes(initialTab as AdminTab)
+      ? (initialTab as AdminTab)
+      : 'analytics';
+
+  const [activeTab, setActiveTab] = useState<AdminTab>(resolvedInitialTab);
+
+  React.useEffect(() => {
+    if (initialTab && validTabs.includes(initialTab as AdminTab)) {
+      setActiveTab(initialTab as AdminTab);
+    }
+  }, [initialTab]);
   const [prodForm, setProdForm] = useState(EMPTY_PRODUCT_FORM);
   const [uploadingPrimary, setUploadingPrimary] = useState(false);
   const [uploadingGalleryStatus, setUploadingGalleryStatus] = useState<string | null>(null);
@@ -492,7 +518,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
     { key: 'tickets', label: `Support (${allTickets.length})`, icon: <Headphones className="w-4 h-4" /> },
     { key: 'coupons', label: `Coupons (${coupons.length})`, icon: <Tag className="w-4 h-4" /> },
     { key: 'reviews', label: `Reviews (${allReviews.length})`, icon: <Star className="w-4 h-4" /> },
-    { key: 'settings', label: 'Content & AI Config', icon: <Settings className="w-4 h-4" /> },
+    { key: 'settings', label: 'Edit Content & Address', icon: <Edit3 className="w-4 h-4" /> },
   ];
 
   return (
@@ -502,15 +528,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
           <p className="text-xs tracking-[0.2em] text-[#B89352] mb-1">StylesIndia Operations</p>
           <h1 className="font-serif text-4xl text-[#2C1E18]">Admin Dashboard</h1>
         </div>
-        {!catalogSyncedToDb && (
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => void seedDatabaseCatalog()}
-            className="px-5 py-2.5 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924]"
+            onClick={() => setActiveTab('settings')}
+            className="px-4 py-2.5 border border-[#7A2331] text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors"
           >
-            Initialize Starter Catalog in Database
+            <Edit3 className="w-3.5 h-3.5" />
+            <span>Edit Content &amp; Address</span>
           </button>
-        )}
+          {!catalogSyncedToDb && (
+            <button
+              type="button"
+              onClick={() => void seedDatabaseCatalog()}
+              className="px-5 py-2.5 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924]"
+            >
+              Initialize Starter Catalog in Database
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -1394,33 +1430,82 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
                 e.preventDefault();
                 void adminSaveSiteSettings(settingsDraft);
               }}
-              className="bg-[#FBF9F5] border border-[#E6DCCE] p-6 sm:p-8 space-y-5"
+              className="bg-[#FBF9F5] border border-[#E6DCCE] p-6 sm:p-8 space-y-6"
             >
-              <h2 className="font-serif text-2xl text-[#2C1E18]">
-                Website Content, Recommendations &amp; AI Chatbot Configuration
-              </h2>
-
-              <div>
-                <label className="block text-xs font-medium text-[#2C1E18] mb-1">
-                  Promotional Announcement Bar Text
-                </label>
-                <input
-                  type="text"
-                  value={settingsDraft.announcementText}
-                  onChange={(e) =>
-                    setSettingsDraft({ ...settingsDraft, announcementText: e.target.value })
-                  }
-                  className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
-                />
+              <div className="border-b border-[#E6DCCE] pb-4">
+                <h2 className="font-serif text-2xl text-[#2C1E18]">
+                  Edit Website Content, Address &amp; AI Settings
+                </h2>
+                <p className="text-xs text-[#6B584C] mt-1">
+                  Changes saved here update your live homepage banner, Contact Us page, About Us
+                  story, footer address, shipping thresholds, and AI assistant immediately.
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Section 1: Homepage & Announcement */}
+              <div className="space-y-4">
+                <h3 className="font-serif text-xl text-[#2C1E18]">Homepage Banner &amp; Announcement</h3>
+                <div>
+                  <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                    Promotional Announcement Bar Text
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={240}
+                    value={settingsDraft.announcementText}
+                    onChange={(e) =>
+                      setSettingsDraft({ ...settingsDraft, announcementText: e.target.value })
+                    }
+                    className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Hero Eyebrow / Location Line
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={settingsDraft.heroEyebrow || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, heroEyebrow: e.target.value })
+                      }
+                      placeholder="Jaipur · Varanasi · Lucknow Atelier"
+                      className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Recommendation Boost Category
+                    </label>
+                    <select
+                      value={settingsDraft.recommendationBoostCategory}
+                      onChange={(e) =>
+                        setSettingsDraft({
+                          ...settingsDraft,
+                          recommendationBoostCategory: e.target.value,
+                        })
+                      }
+                      className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.slug}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-medium text-[#2C1E18] mb-1">
                     Homepage Hero Headline
                   </label>
                   <input
                     type="text"
+                    maxLength={160}
                     value={settingsDraft.heroHeadline}
                     onChange={(e) =>
                       setSettingsDraft({ ...settingsDraft, heroHeadline: e.target.value })
@@ -1428,88 +1513,263 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
                     className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
                   />
                 </div>
+
                 <div>
                   <label className="block text-xs font-medium text-[#2C1E18] mb-1">
-                    Recommendation Boost Category
+                    Homepage Hero Subheadline
                   </label>
-                  <select
-                    value={settingsDraft.recommendationBoostCategory}
+                  <textarea
+                    rows={2}
+                    maxLength={400}
+                    value={settingsDraft.heroSubheadline}
                     onChange={(e) =>
-                      setSettingsDraft({
-                        ...settingsDraft,
-                        recommendationBoostCategory: e.target.value,
-                      })
+                      setSettingsDraft({ ...settingsDraft, heroSubheadline: e.target.value })
                     }
                     className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.slug}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#2C1E18] mb-1">
-                  Homepage Hero Subheadline
-                </label>
-                <textarea
-                  rows={2}
-                  value={settingsDraft.heroSubheadline}
-                  onChange={(e) =>
-                    setSettingsDraft({ ...settingsDraft, heroSubheadline: e.target.value })
-                  }
-                  className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-[#2C1E18] mb-1">
-                    Free Shipping Threshold (INR)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsDraft.freeShippingThreshold}
-                    onChange={(e) =>
-                      setSettingsDraft({
-                        ...settingsDraft,
-                        freeShippingThreshold: Number(e.target.value),
-                      })
-                    }
-                    className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-[#2C1E18] mb-1">
-                    Flat Delivery Fee Below Threshold (INR)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={settingsDraft.flatDeliveryCharge}
-                    onChange={(e) =>
-                      setSettingsDraft({
-                        ...settingsDraft,
-                        flatDeliveryCharge: Number(e.target.value),
-                      })
-                    }
-                    className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm tabular-nums"
                   />
                 </div>
               </div>
 
-              <div className="border-t border-[#E6DCCE] pt-5 space-y-4">
-                <h3 className="font-serif text-xl text-[#2C1E18]">StylesIndia Assistant Settings</h3>
+              {/* Section 2: Store Address & Contact Details */}
+              <div className="border-t border-[#E6DCCE] pt-6 space-y-4">
+                <h3 className="font-serif text-xl text-[#2C1E18]">Store Address &amp; Contact Information</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Legal / Business Name (Footer Copyright)
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={settingsDraft.businessName || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, businessName: e.target.value })
+                      }
+                      className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Store / Studio Title
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={120}
+                      value={settingsDraft.storeTitle || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, storeTitle: e.target.value })
+                      }
+                      placeholder="Jaipur Flagship Atelier"
+                      className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Support Email Address
+                    </label>
+                    <input
+                      type="email"
+                      maxLength={160}
+                      value={settingsDraft.contactEmail || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, contactEmail: e.target.value })
+                      }
+                      placeholder="care@stylesindia.in"
+                      className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Customer Care Phone Number
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={40}
+                      value={settingsDraft.contactPhone || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, contactPhone: e.target.value })
+                      }
+                      placeholder="+91 141 402 8890"
+                      className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                    Business Hours
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={settingsDraft.businessHours || ''}
+                    onChange={(e) =>
+                      setSettingsDraft({ ...settingsDraft, businessHours: e.target.value })
+                    }
+                    placeholder="Mon–Sat, 10:00 AM – 7:00 PM IST"
+                    className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                    Full Store / Studio Address
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={400}
+                    value={settingsDraft.storeAddress || ''}
+                    onChange={(e) =>
+                      setSettingsDraft({ ...settingsDraft, storeAddress: e.target.value })
+                    }
+                    placeholder="Street, Area, City, State, PIN Code"
+                    className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Section 3: About Us, Footer & Social Links */}
+              <div className="border-t border-[#E6DCCE] pt-6 space-y-4">
+                <h3 className="font-serif text-xl text-[#2C1E18]">About Us, Footer &amp; Social Links</h3>
+                <div>
+                  <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                    About Us Page Headline
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={180}
+                    value={settingsDraft.aboutHeadline || ''}
+                    onChange={(e) =>
+                      setSettingsDraft({ ...settingsDraft, aboutHeadline: e.target.value })
+                    }
+                    className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                    About Us Story (separate paragraphs with a blank line)
+                  </label>
+                  <textarea
+                    rows={4}
+                    maxLength={1200}
+                    value={settingsDraft.aboutBody || ''}
+                    onChange={(e) =>
+                      setSettingsDraft({ ...settingsDraft, aboutBody: e.target.value })
+                    }
+                    className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                    Footer Brand Description
+                  </label>
+                  <textarea
+                    rows={2}
+                    maxLength={400}
+                    value={settingsDraft.footerTagline || ''}
+                    onChange={(e) =>
+                      setSettingsDraft({ ...settingsDraft, footerTagline: e.target.value })
+                    }
+                    className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Instagram URL
+                    </label>
+                    <input
+                      type="url"
+                      maxLength={240}
+                      value={settingsDraft.instagramUrl || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, instagramUrl: e.target.value })
+                      }
+                      placeholder="https://instagram.com/..."
+                      className="w-full bg-white border border-[#E6DCCE] px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Pinterest URL
+                    </label>
+                    <input
+                      type="url"
+                      maxLength={240}
+                      value={settingsDraft.pinterestUrl || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, pinterestUrl: e.target.value })
+                      }
+                      placeholder="https://pinterest.com/..."
+                      className="w-full bg-white border border-[#E6DCCE] px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Facebook URL
+                    </label>
+                    <input
+                      type="url"
+                      maxLength={240}
+                      value={settingsDraft.facebookUrl || ''}
+                      onChange={(e) =>
+                        setSettingsDraft({ ...settingsDraft, facebookUrl: e.target.value })
+                      }
+                      placeholder="https://facebook.com/..."
+                      className="w-full bg-white border border-[#E6DCCE] px-3 py-2 text-xs font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section 4: Shipping & AI Assistant */}
+              <div className="border-t border-[#E6DCCE] pt-6 space-y-4">
+                <h3 className="font-serif text-xl text-[#2C1E18]">Shipping &amp; StylesIndia Assistant</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Free Shipping Threshold (INR)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={settingsDraft.freeShippingThreshold}
+                      onChange={(e) =>
+                        setSettingsDraft({
+                          ...settingsDraft,
+                          freeShippingThreshold: Number(e.target.value),
+                        })
+                      }
+                      className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#2C1E18] mb-1">
+                      Flat Delivery Fee Below Threshold (INR)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={settingsDraft.flatDeliveryCharge}
+                      onChange={(e) =>
+                        setSettingsDraft({
+                          ...settingsDraft,
+                          flatDeliveryCharge: Number(e.target.value),
+                        })
+                      }
+                      className="w-full bg-white border border-[#E6DCCE] px-3.5 py-2 text-sm tabular-nums"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-medium text-[#2C1E18] mb-1">
                     Chatbot Welcome Message
                   </label>
                   <textarea
                     rows={2}
+                    maxLength={500}
                     value={settingsDraft.chatbotWelcomeMessage}
                     onChange={(e) =>
                       setSettingsDraft({ ...settingsDraft, chatbotWelcomeMessage: e.target.value })
@@ -1523,6 +1783,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
                   </label>
                   <input
                     type="text"
+                    maxLength={200}
                     value={settingsDraft.chatbotTone}
                     onChange={(e) =>
                       setSettingsDraft({ ...settingsDraft, chatbotTone: e.target.value })
@@ -1536,7 +1797,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
                 type="submit"
                 className="px-7 py-3 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924]"
               >
-                Save All Storefront &amp; AI Settings
+                Save All Content, Address &amp; AI Settings
               </button>
             </form>
           )}

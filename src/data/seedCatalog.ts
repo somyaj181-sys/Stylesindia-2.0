@@ -10,9 +10,24 @@ export const IMG_KIDS_MAROON = '/src/assets/images/kids_maroon_jodhpuri_suit_179
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   announcementText:
     'Complimentary insured shipping on orders above ₹4,999 · Use code WELCOME10 for 10% off your first ensemble',
+  heroEyebrow: 'Jaipur · Varanasi · Lucknow Atelier',
   heroHeadline: 'Discover Your Style. Wear Your Elegance.',
   heroSubheadline:
     'Heirloom-grade Ladies’ Unstitched Embroidered Suits and tailored Kids’ Jodhpuri Suits crafted with Jaipur zardozi, Banarasi zari, and Lucknowi chikankari.',
+  businessName: 'StylesIndia Couture Private Limited',
+  contactEmail: 'care@stylesindia.in',
+  contactPhone: '+91 141 402 8890',
+  businessHours: 'Mon–Sat, 10:00 AM – 7:00 PM IST',
+  storeTitle: 'Jaipur Flagship Atelier',
+  storeAddress: '42 Johari Heritage Arcade, C-Scheme, Jaipur, Rajasthan 302001',
+  footerTagline:
+    'Discover Your Style. Wear Your Elegance. Artisanal Ladies’ Unstitched Embroidered Suits and tailored Kids’ Jodhpuri Suits crafted across Jaipur, Varanasi, and Lucknow.',
+  aboutHeadline: 'Weaving India’s Living Craft Into Family Heirloom Wear',
+  aboutBody:
+    'Founded with a singular devotion to authentic Indian textiles, StylesIndia bridges master craft clusters in Jaipur, Varanasi, and Lucknow with families preparing for weddings, festivals, and milestone celebrations.\n\nWe focus intentionally on two signature disciplines: three-piece Ladies’ Unstitched Embroidered Suits cut with generous yardage for custom tailoring, and structured Kids’ Jodhpuri Suits lined in soft breathable cotton mulmul so children enjoy royal elegance without discomfort.',
+  instagramUrl: 'https://instagram.com',
+  pinterestUrl: 'https://pinterest.com',
+  facebookUrl: 'https://facebook.com',
   freeShippingThreshold: 4999,
   flatDeliveryCharge: 199,
   chatbotWelcomeMessage:
