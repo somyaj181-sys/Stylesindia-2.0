@@ -234,6 +234,32 @@ interface IncomingChatMessage {
   content: string;
 }
 
+interface IncomingSiteInfo {
+  contactEmail?: string;
+  contactPhone?: string;
+  storeAddress?: string;
+  businessHours?: string;
+  freeShippingThreshold?: number;
+  flatDeliveryCharge?: number;
+}
+
+function getHttpStatusFromError(err: unknown): number | undefined {
+  if (!err || typeof err !== 'object') return undefined;
+  const candidate = err as { status?: unknown; statusCode?: unknown; code?: unknown; message?: unknown };
+  if (typeof candidate.status === 'number') return candidate.status;
+  if (typeof candidate.statusCode === 'number') return candidate.statusCode;
+  if (typeof candidate.code === 'number') return candidate.code;
+  if (typeof candidate.message === 'string') {
+    const match = candidate.message.match(/\b(400|401|403|404|429|500|502|503|504)\b/);
+    if (match) return Number(match[1]);
+  }
+  return undefined;
+}
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 app.post('/api/chat', async (req: Request, res: Response) => {
   try {
     const body = req.body as {
@@ -242,28 +268,59 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       styleProfileSummary?: string;
       orderSummary?: string;
       chatbotTone?: string;
+      siteInfo?: IncomingSiteInfo;
     };
 
     if (!Array.isArray(body.messages) || body.messages.length === 0) {
       return res.status(400).json({ error: 'Please provide a message to StylesIndia Assistant.' });
     }
 
-    const sanitizedMessages = body.messages
-      .slice(-12)
+    const cleanedTurns = body.messages
+      .slice(-16)
       .filter(
         (m): m is IncomingChatMessage =>
-          (m.role === 'user' || m.role === 'assistant') &&
+          (m?.role === 'user' || m?.role === 'assistant') &&
           typeof m.content === 'string' &&
           m.content.trim().length > 0
       )
       .map((m) => ({
-        role: m.role === 'assistant' ? 'model' : 'user',
-        parts: [{ text: m.content.trim().slice(0, 1200) }],
+        role: m.role,
+        text: m.content.trim().slice(0, 1200),
       }));
 
-    if (sanitizedMessages.length === 0) {
+    // Drop any leading assistant messages (e.g. initial welcome greeting) so conversation starts on a user turn
+    const firstUserIdx = cleanedTurns.findIndex((t) => t.role === 'user');
+    const orderedTurns = firstUserIdx >= 0 ? cleanedTurns.slice(firstUserIdx).slice(-12) : [];
+
+    if (orderedTurns.length === 0) {
       return res.status(400).json({ error: 'Message content cannot be empty.' });
     }
+
+    // Merge consecutive turns from the same role for clean alternating history
+    const mergedTurns: { role: 'user' | 'assistant'; text: string }[] = [];
+    for (const turn of orderedTurns) {
+      const prev = mergedTurns[mergedTurns.length - 1];
+      if (prev && prev.role === turn.role) {
+        prev.text = `${prev.text}\n${turn.text}`.slice(0, 2000);
+      } else {
+        mergedTurns.push({ ...turn });
+      }
+    }
+
+    const lastUserText =
+      [...mergedTurns].reverse().find((t) => t.role === 'user')?.text.toLowerCase() || '';
+
+    const interactionInput = mergedTurns.map((turn) =>
+      turn.role === 'assistant'
+        ? {
+            type: 'model_output' as const,
+            content: [{ type: 'text' as const, text: turn.text }],
+          }
+        : {
+            type: 'user_input' as const,
+            content: [{ type: 'text' as const, text: turn.text }],
+          }
+    );
 
     const catalogContext =
       typeof body.catalogSummary === 'string' ? body.catalogSummary.slice(0, 8000) : '';
@@ -276,17 +333,44 @@ app.post('/api/chat', async (req: Request, res: Response) => {
         ? body.chatbotTone.trim().slice(0, 200)
         : 'Warm, refined, knowledgeable Indian luxury boutique stylist.';
 
+    const info = body.siteInfo || {};
+    const contactEmail =
+      typeof info.contactEmail === 'string' && info.contactEmail.trim()
+        ? info.contactEmail.trim().slice(0, 160)
+        : 'care@stylesindia.in';
+    const contactPhone =
+      typeof info.contactPhone === 'string' && info.contactPhone.trim()
+        ? info.contactPhone.trim().slice(0, 40)
+        : '';
+    const storeAddress =
+      typeof info.storeAddress === 'string' && info.storeAddress.trim()
+        ? info.storeAddress.trim().slice(0, 400)
+        : '';
+    const businessHours =
+      typeof info.businessHours === 'string' && info.businessHours.trim()
+        ? info.businessHours.trim().slice(0, 120)
+        : '';
+    const freeShippingThreshold =
+      typeof info.freeShippingThreshold === 'number' && Number.isFinite(info.freeShippingThreshold)
+        ? Math.max(0, info.freeShippingThreshold)
+        : 4999;
+    const flatDeliveryCharge =
+      typeof info.flatDeliveryCharge === 'number' && Number.isFinite(info.flatDeliveryCharge)
+        ? Math.max(0, info.flatDeliveryCharge)
+        : 199;
+
     const systemInstruction = `You are StylesIndia Assistant, the official shopping concierge and customer care advisor for StylesIndia ("Discover Your Style. Wear Your Elegance.").
 
 Tone: ${toneNote}
 Be concise, warm, helpful, and accurate (typically 2-5 short sentences or clean bullet points). Use Indian Rupees (₹) for pricing. Never invent products, SKUs, or order statuses that are not in the provided live context.
 
-Store Policies:
+Store Policies & Contact Details:
 - Categories: Ladies' Unstitched Embroidered Suits (3-piece unstitched fabric sets: kurta, bottom, dupatta) and Kids' Jodhpuri Suits (tailored royal bandhgala jacket + trousers/churidar).
-- Shipping: Complimentary insured shipping across India on orders above ₹4,999; flat ₹199 delivery below ₹4,999. Standard dispatch in 24-48 hours; delivery in 4-7 business days.
+- Shipping: Complimentary insured shipping across India on orders above ₹${freeShippingThreshold.toLocaleString('en-IN')}; flat ₹${flatDeliveryCharge.toLocaleString('en-IN')} delivery below that threshold. Standard dispatch in 24-48 hours; delivery in 4-7 business days via Shiprocket & trusted courier partners.
 - Returns & Refunds: Easy 7-day return/exchange for unused, unstitched items with original tags intact. Refunds processed to original payment method within 5-7 business days.
 - Payment Methods: Cash on Delivery (COD) and secure online payments via Razorpay (UPI, Credit/Debit Cards, NetBanking).
-- Escalation: If the customer asks for a human agent, reports a damaged order, requests custom bulk wedding orders, or wants a refund investigation, clearly offer to open a Customer Support Ticket with our care desk (care@stylesindia.in).
+- Customer Care Email: ${contactEmail}${contactPhone ? `\n- Phone: ${contactPhone}` : ''}${businessHours ? `\n- Business Hours: ${businessHours}` : ''}${storeAddress ? `\n- Studio Address: ${storeAddress.replace(/\n+/g, ', ')}` : ''}
+- Escalation: If the customer asks for a human agent, reports a damaged order, requests custom bulk wedding orders, or wants a refund investigation, clearly offer to open a Customer Support Ticket with our care desk (${contactEmail}).
 
 LIVE PRODUCT CATALOG:
 ${catalogContext || 'Catalog data currently loading.'}
@@ -298,34 +382,82 @@ CUSTOMER ORDERS (if signed in):
 ${orderContext || 'No active orders shared in this session.'}`;
 
     const ai = getGeminiClient();
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: sanitizedMessages,
-      config: {
-        systemInstruction,
-      },
-    });
 
-    const reply = response.text?.trim();
-    if (!reply) {
-      return res.status(502).json({ error: 'StylesIndia Assistant returned an empty response. Please try again.' });
+    let interaction: Awaited<ReturnType<typeof ai.interactions.create>> | null = null;
+    const maxAttempts = 3;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        interaction = await ai.interactions.create({
+          model: 'gemini-helium',
+          input: interactionInput,
+          system_instruction: systemInstruction,
+          generation_config: {
+            thinking_level: 'low',
+          },
+          store: false,
+        });
+        break;
+      } catch (err) {
+        const errStatus = getHttpStatusFromError(err);
+        const isTransient = errStatus === 429 || errStatus === 502 || errStatus === 503 || errStatus === 504;
+        if (!isTransient || attempt === maxAttempts) {
+          throw err;
+        }
+        await sleep(500 * attempt);
+      }
     }
 
-    const lastUserText = sanitizedMessages[sanitizedMessages.length - 1]?.parts[0]?.text.toLowerCase() || '';
+    const reply = interaction?.output_text?.trim();
+    if (!reply) {
+      return res.status(502).json({
+        error: 'StylesIndia Assistant returned an empty response. Please try again.',
+      });
+    }
+
     const suggestEscalation =
       /human|agent|representative|complaint|damage|refund|escalat|ticket|call me|wrong item/.test(lastUserText);
 
     return res.json({ reply, suggestEscalation });
   } catch (err: unknown) {
     console.error('StylesIndia Assistant error:', err);
-    const message =
-      err instanceof Error ? err.message : 'Unable to reach StylesIndia Assistant right now.';
-    const status = message.includes('429') || message.includes('RESOURCE_EXHAUSTED') ? 429 : 500;
-    return res.status(status).json({
-      error:
-        status === 429
-          ? 'Our assistant is experiencing high demand. Please try again in a moment or raise a support ticket.'
-          : 'Unable to reach StylesIndia Assistant right now. Please try again or contact our support desk.',
+    const rawMessage = err instanceof Error ? err.message : String(err ?? '');
+    const status = getHttpStatusFromError(err);
+
+    if (rawMessage.includes('GEMINI_API_KEY is not configured')) {
+      return res.status(503).json({
+        error: 'StylesIndia Assistant is not configured yet. Please set GEMINI_API_KEY on the server.',
+      });
+    }
+
+    if (
+      status === 401 ||
+      status === 403 ||
+      rawMessage.includes('API_KEY_INVALID') ||
+      rawMessage.includes('PERMISSION_DENIED')
+    ) {
+      return res.status(status === 401 ? 401 : 403).json({
+        error:
+          'Unable to authenticate StylesIndia Assistant. Please check the API key configured in Settings > Secrets (or your server .env).',
+      });
+    }
+
+    if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+      return res.status(429).json({
+        error:
+          'StylesIndia Assistant is experiencing high demand or quota limits right now. Please try again shortly or open a support ticket.',
+      });
+    }
+
+    if (status === 503 || rawMessage.includes('UNAVAILABLE')) {
+      return res.status(503).json({
+        error:
+          'StylesIndia Assistant is temporarily busy. Please try again in a moment or contact our support desk.',
+      });
+    }
+
+    return res.status(500).json({
+      error: 'Unable to reach StylesIndia Assistant right now. Please try again or contact our support desk.',
     });
   }
 });

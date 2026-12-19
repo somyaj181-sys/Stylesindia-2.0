@@ -274,34 +274,55 @@ export const AssistantAndSupportWidgets: React.FC = () => {
     setSending(true);
 
     try {
+      const apiMessages = nextHistory
+        .filter((m) => m.id !== 'welcome' && !m.id.startsWith('err-'))
+        .map((m) => ({ role: m.role, content: m.content }));
+
       const res = await fetch(apiUrl('/api/chat'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          messages: nextHistory.map((m) => ({ role: m.role, content: m.content })),
+          messages: apiMessages,
           catalogSummary,
           styleProfileSummary,
           orderSummary,
           chatbotTone: siteSettings.chatbotTone,
+          siteInfo: {
+            contactEmail: siteSettings.contactEmail,
+            contactPhone: siteSettings.contactPhone,
+            storeAddress: siteSettings.storeAddress,
+            businessHours: siteSettings.businessHours,
+            freeShippingThreshold: siteSettings.freeShippingThreshold,
+            flatDeliveryCharge: siteSettings.flatDeliveryCharge,
+          },
         }),
       });
 
-      const data = (await res.json()) as {
+      const rawText = await res.text();
+      let data: {
         reply?: string;
         suggestEscalation?: boolean;
         error?: string;
-      };
+      } = {};
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as typeof data;
+        } catch {
+          data = {};
+        }
+      }
 
-      const replyText =
-        res.ok && data.reply
-          ? data.reply
-          : data.error || 'I had trouble reaching our concierge service. Would you like to raise a support ticket instead?';
+      const isOkReply = Boolean(res.ok && data.reply);
+      const replyText = isOkReply
+        ? data.reply!
+        : data.error ||
+          'I had trouble reaching our concierge service right now. Would you like to raise a support ticket instead?';
 
       const assistantMsg: ChatMessage = {
-        id: `a-${Date.now()}`,
+        id: isOkReply ? `a-${Date.now()}` : `err-${Date.now()}`,
         role: 'assistant',
         content: replyText,
-        suggestEscalation: !res.ok || Boolean(data.suggestEscalation),
+        suggestEscalation: !isOkReply || Boolean(data.suggestEscalation),
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
