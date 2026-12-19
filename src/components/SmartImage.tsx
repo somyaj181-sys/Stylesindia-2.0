@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { resolveMediaUrl } from '../lib/api';
 
 interface SmartImageProps {
   src: string;
@@ -14,8 +15,13 @@ export const SmartImage: React.FC<SmartImageProps> = ({
   fallbackTitle,
 }) => {
   const [failed, setFailed] = useState(false);
+  const resolvedSrc = resolveMediaUrl(src);
 
-  if (!src || failed) {
+  useEffect(() => {
+    setFailed(false);
+  }, [resolvedSrc]);
+
+  if (!resolvedSrc || failed) {
     return (
       <div
         className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#F3ECE1] via-[#FAF7F2] to-[#E6DCCE] text-[#6B584C] p-6 text-center ${className}`}
@@ -40,7 +46,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
 
   return (
     <img
-      src={src}
+      src={resolvedSrc}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}

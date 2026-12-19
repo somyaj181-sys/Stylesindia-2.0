@@ -1,9 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
+  ArrowRight,
   BarChart3,
   Edit3,
   FolderTree,
   Headphones,
+  ImagePlus,
+  Loader2,
   Package,
   Plus,
   Settings,
@@ -12,7 +16,9 @@ import {
   Star,
   Tag,
   Trash2,
+  Upload,
   Users,
+  X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -26,6 +32,8 @@ import {
 } from '../types/store';
 import { formatINR } from '../utils/recommendations';
 import { IMG_KIDS_MAROON, IMG_WOMEN_IVORY } from '../data/seedCatalog';
+import { SmartImage } from '../components/SmartImage';
+import { uploadProductImageFile } from '../lib/imageUpload';
 
 interface AdminDashboardPageProps {
   onNavigate: (path: string) => void;
@@ -63,6 +71,7 @@ const EMPTY_PRODUCT_FORM = {
   categorySlug: 'ladies-unstitched-suits',
   categoryName: "Ladies' Unstitched Embroidered Suits",
   imageUrl: IMG_WOMEN_IVORY,
+  galleryUrls: [] as string[],
   sellingPrice: 5990,
   originalPrice: 7490,
   fabric: 'Handloom Chanderi Silk (2.5m), Shantoon Bottom (2.5m), Organza Dupatta (2.4m)',
@@ -111,6 +120,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
 
   const [activeTab, setActiveTab] = useState<AdminTab>('analytics');
   const [prodForm, setProdForm] = useState(EMPTY_PRODUCT_FORM);
+  const [uploadingPrimary, setUploadingPrimary] = useState(false);
+  const [uploadingGalleryStatus, setUploadingGalleryStatus] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [galleryUrlInput, setGalleryUrlInput] = useState('');
+  const primaryFileInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryFileInputRef = useRef<HTMLInputElement | null>(null);
   const [catForm, setCatForm] = useState({
     id: '',
     name: '',
@@ -197,7 +212,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
     );
   }
 
+  const MAX_PRODUCT_IMAGES = 8;
+
   const startEditProduct = (p: Product) => {
+    setUploadError(null);
+    setGalleryUrlInput('');
     setProdForm({
       id: p.id,
       title: p.title,
@@ -207,6 +226,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
       categorySlug: p.categorySlug,
       categoryName: p.categoryName,
       imageUrl: p.images[0] || IMG_WOMEN_IVORY,
+      galleryUrls: p.images.slice(1, MAX_PRODUCT_IMAGES),
       sellingPrice: p.sellingPrice,
       originalPrice: p.originalPrice,
       fabric: p.fabric,
@@ -227,8 +247,123 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
     });
   };
 
+  const handlePrimaryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadError(null);
+    setUploadingPrimary(true);
+    try {
+      const uploadedUrl = await uploadProductImageFile(file);
+      setProdForm((prev) => ({ ...prev, imageUrl: uploadedUrl }));
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to upload product image.');
+    } finally {
+      setUploadingPrimary(false);
+    }
+  };
+
+  const handleGalleryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remainingSlots = MAX_PRODUCT_IMAGES - 1 - prodForm.galleryUrls.length;
+    if (remainingSlots <= 0) {
+      setUploadError(`Maximum ${MAX_PRODUCT_IMAGES} images allowed per product (1 primary + 7 gallery).`);
+      return;
+    }
+
+    const filesToUpload = files.slice(0, remainingSlots);
+    setUploadError(
+      files.length > remainingSlots
+        ? `Only ${remainingSlots} more gallery image(s) allowed. Uploading the first ${remainingSlots}.`
+        : null
+    );
+
+    const newUrls: string[] = [];
+    try {
+      for (let i = 0; i < filesToUpload.length; i++) {
+        setUploadingGalleryStatus(`Uploading ${i + 1} of ${filesToUpload.length}...`);
+        const url = await uploadProductImageFile(filesToUpload[i]);
+        newUrls.push(url);
+      }
+      setProdForm((prev) => ({
+        ...prev,
+        galleryUrls: [...prev.galleryUrls, ...newUrls].slice(0, MAX_PRODUCT_IMAGES - 1),
+      }));
+    } catch (err) {
+      if (newUrls.length > 0) {
+        setProdForm((prev) => ({
+          ...prev,
+          galleryUrls: [...prev.galleryUrls, ...newUrls].slice(0, MAX_PRODUCT_IMAGES - 1),
+        }));
+      }
+      setUploadError(err instanceof Error ? err.message : 'Failed to upload gallery image.');
+    } finally {
+      setUploadingGalleryStatus(null);
+    }
+  };
+
+  const handleAddGalleryUrl = () => {
+    const trimmed = galleryUrlInput.trim();
+    if (!trimmed) return;
+    if (trimmed.length > 500) {
+      setUploadError('Image URL must be 500 characters or fewer.');
+      return;
+    }
+    if (prodForm.galleryUrls.length >= MAX_PRODUCT_IMAGES - 1) {
+      setUploadError(`Maximum ${MAX_PRODUCT_IMAGES} images allowed per product (1 primary + 7 gallery).`);
+      return;
+    }
+    if (trimmed === prodForm.imageUrl.trim() || prodForm.galleryUrls.includes(trimmed)) {
+      setUploadError('That image is already added to this product.');
+      return;
+    }
+    setUploadError(null);
+    setProdForm((prev) => ({
+      ...prev,
+      galleryUrls: [...prev.galleryUrls, trimmed],
+    }));
+    setGalleryUrlInput('');
+  };
+
+  const handleRemoveGalleryImage = (index: number) => {
+    setProdForm((prev) => ({
+      ...prev,
+      galleryUrls: prev.galleryUrls.filter((_, i) => i !== index),
+    }));
+  };
+
+  const handleMoveGalleryImage = (index: number, direction: -1 | 1) => {
+    setProdForm((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.galleryUrls.length) return prev;
+      const next = [...prev.galleryUrls];
+      [next[index], next[target]] = [next[target], next[index]];
+      return { ...prev, galleryUrls: next };
+    });
+  };
+
+  const handlePromoteGalleryToPrimary = (index: number) => {
+    setProdForm((prev) => {
+      const chosen = prev.galleryUrls[index];
+      if (!chosen) return prev;
+      const remaining = prev.galleryUrls.filter((_, i) => i !== index);
+      const oldPrimary = prev.imageUrl.trim();
+      const nextGallery = oldPrimary ? [oldPrimary, ...remaining] : remaining;
+      return {
+        ...prev,
+        imageUrl: chosen,
+        galleryUrls: nextGallery.slice(0, MAX_PRODUCT_IMAGES - 1),
+      };
+    });
+  };
+
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingPrimary || uploadingGalleryStatus) return;
+
     const matchedCat =
       categories.find((c) => c.slug === prodForm.categorySlug) || categories[0];
     const slug =
@@ -238,6 +373,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/(^-|-$)/g, '');
 
+    const primaryImg = prodForm.imageUrl.trim() || IMG_WOMEN_IVORY;
+    const allImages = Array.from(
+      new Set([primaryImg, ...prodForm.galleryUrls.map((u) => u.trim()).filter(Boolean)])
+    ).slice(0, MAX_PRODUCT_IMAGES);
+
+    if (allImages.some((u) => u.length > 500)) {
+      setUploadError('Each image URL must be 500 characters or fewer.');
+      return;
+    }
+
     await adminSaveProduct({
       id: prodForm.id || undefined,
       title: prodForm.title,
@@ -246,7 +391,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
       categoryId: matchedCat?.id || prodForm.categoryId,
       categorySlug: matchedCat?.slug || prodForm.categorySlug,
       categoryName: matchedCat?.name || prodForm.categoryName,
-      images: [prodForm.imageUrl.trim() || IMG_WOMEN_IVORY],
+      images: allImages,
       sellingPrice: Number(prodForm.sellingPrice),
       originalPrice: Number(prodForm.originalPrice),
       discountPercent: 0,
@@ -281,6 +426,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
       reviewCount: 0,
     });
     setProdForm(EMPTY_PRODUCT_FORM);
+    setGalleryUrlInput('');
+    setUploadError(null);
   };
 
   const handleSaveCategory = async (e: React.FormEvent) => {
@@ -444,7 +591,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
                   {prodForm.id && (
                     <button
                       type="button"
-                      onClick={() => setProdForm(EMPTY_PRODUCT_FORM)}
+                      onClick={() => {
+                        setProdForm(EMPTY_PRODUCT_FORM);
+                        setGalleryUrlInput('');
+                        setUploadError(null);
+                      }}
                       className="text-xs text-[#7A2331] hover:underline"
                     >
                       Cancel Edit
@@ -539,14 +690,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
                   <input
                     type="text"
                     required
-                    placeholder="Image URL"
-                    value={prodForm.imageUrl}
-                    onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
-                    className="bg-white border border-[#E6DCCE] px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="text"
-                    required
                     placeholder="Fabric Information"
                     value={prodForm.fabric}
                     onChange={(e) => setProdForm({ ...prodForm, fabric: e.target.value })}
@@ -560,6 +703,224 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
                     onChange={(e) => setProdForm({ ...prodForm, colorsText: e.target.value })}
                     className="bg-white border border-[#E6DCCE] px-3 py-2 text-sm"
                   />
+                </div>
+
+                {/* Product Primary & Gallery Images */}
+                <div className="bg-white border border-[#E6DCCE] p-4 sm:p-5 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCE]/70 pb-3">
+                    <div>
+                      <h3 className="text-sm font-medium text-[#2C1E18]">Product Images & Gallery</h3>
+                      <p className="text-[11px] text-[#6B584C]">
+                        Upload JPG, PNG, or WebP photos (max 5 MB each) or paste image URLs. Up to {MAX_PRODUCT_IMAGES} images total.
+                      </p>
+                    </div>
+                    <span className="text-xs font-medium text-[#7A2331] tabular-nums">
+                      {(prodForm.imageUrl.trim() ? 1 : 0) + prodForm.galleryUrls.length} / {MAX_PRODUCT_IMAGES} images
+                    </span>
+                  </div>
+
+                  {uploadError && (
+                    <div
+                      role="alert"
+                      className="flex items-start justify-between gap-3 bg-[#7A2331]/5 border border-[#7A2331]/30 px-3 py-2 text-xs text-[#7A2331]"
+                    >
+                      <span>{uploadError}</span>
+                      <button
+                        type="button"
+                        onClick={() => setUploadError(null)}
+                        aria-label="Dismiss upload error"
+                        className="shrink-0 hover:opacity-75"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Primary Product Image */}
+                  <div className="grid grid-cols-1 sm:grid-cols-[112px_1fr] gap-4 items-start">
+                    <div className="relative aspect-[3/4] w-28 bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden">
+                      <SmartImage
+                        src={prodForm.imageUrl}
+                        alt="Primary product preview"
+                        fallbackTitle="Primary"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-1.5 left-1.5 bg-[#2C1E18]/85 text-white text-[10px] px-1.5 py-0.5 tracking-wide">
+                        Primary
+                      </span>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      <label className="block text-xs font-medium text-[#2C1E18]">
+                        Primary Cover Image *
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          ref={primaryFileInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={(e) => void handlePrimaryImageUpload(e)}
+                        />
+                        <button
+                          type="button"
+                          disabled={uploadingPrimary}
+                          onClick={() => primaryFileInputRef.current?.click()}
+                          className="px-4 py-2 bg-[#7A2331] text-white text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#5F1924] disabled:opacity-60"
+                        >
+                          {uploadingPrimary ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Uploading...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>Upload Image</span>
+                            </>
+                          )}
+                        </button>
+                        <span className="text-[11px] text-[#6B584C]">or paste an image URL below</span>
+                      </div>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Primary Image URL or /uploads/..."
+                        value={prodForm.imageUrl}
+                        onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
+                        className="w-full bg-[#FBF9F5] border border-[#E6DCCE] px-3 py-2 text-xs font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Additional Gallery Images */}
+                  <div className="pt-4 border-t border-[#E6DCCE]/70 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <label className="block text-xs font-medium text-[#2C1E18]">
+                          Gallery Images (Optional)
+                        </label>
+                        <p className="text-[11px] text-[#6B584C]">
+                          Shown as selectable thumbnails on the product detail page.
+                        </p>
+                      </div>
+                      <div>
+                        <input
+                          ref={galleryFileInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          multiple
+                          className="hidden"
+                          onChange={(e) => void handleGalleryImageUpload(e)}
+                        />
+                        <button
+                          type="button"
+                          disabled={
+                            Boolean(uploadingGalleryStatus) ||
+                            prodForm.galleryUrls.length >= MAX_PRODUCT_IMAGES - 1
+                          }
+                          onClick={() => galleryFileInputRef.current?.click()}
+                          className="px-3.5 py-2 border border-[#7A2331] text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors disabled:opacity-50"
+                        >
+                          {uploadingGalleryStatus ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>{uploadingGalleryStatus}</span>
+                            </>
+                          ) : (
+                            <>
+                              <ImagePlus className="w-3.5 h-3.5" />
+                              <span>Upload Gallery Images</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Add gallery image URL (https://... or /uploads/...)"
+                        value={galleryUrlInput}
+                        onChange={(e) => setGalleryUrlInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddGalleryUrl();
+                          }
+                        }}
+                        className="flex-1 bg-[#FBF9F5] border border-[#E6DCCE] px-3 py-2 text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddGalleryUrl}
+                        disabled={prodForm.galleryUrls.length >= MAX_PRODUCT_IMAGES - 1}
+                        className="px-4 py-2 border border-[#E6DCCE] bg-[#FBF9F5] text-[#2C1E18] text-xs font-medium hover:border-[#7A2331] hover:text-[#7A2331] transition-colors disabled:opacity-50 shrink-0"
+                      >
+                        Add URL
+                      </button>
+                    </div>
+
+                    {prodForm.galleryUrls.length > 0 && (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 pt-1">
+                        {prodForm.galleryUrls.map((url, idx) => (
+                          <div
+                            key={`${url}-${idx}`}
+                            className="border border-[#E6DCCE] bg-[#FBF9F5] flex flex-col"
+                          >
+                            <div className="relative aspect-[3/4] bg-[#F3ECE1] overflow-hidden">
+                              <SmartImage
+                                src={url}
+                                alt={`Gallery image ${idx + 1}`}
+                                fallbackTitle={`#${idx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveGalleryImage(idx)}
+                                aria-label={`Remove gallery image ${idx + 1}`}
+                                className="absolute top-1.5 right-1.5 w-6 h-6 bg-[#2C1E18]/80 text-white flex items-center justify-center hover:bg-[#7A2331]"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="p-1.5 space-y-1">
+                              <div className="flex items-center justify-between gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveGalleryImage(idx, -1)}
+                                  disabled={idx === 0}
+                                  aria-label="Move image left"
+                                  className="p-1 text-[#6B584C] hover:text-[#2C1E18] disabled:opacity-30"
+                                >
+                                  <ArrowLeft className="w-3 h-3" />
+                                </button>
+                                <span className="text-[10px] text-[#6B584C] tabular-nums">
+                                  #{idx + 2}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMoveGalleryImage(idx, 1)}
+                                  disabled={idx === prodForm.galleryUrls.length - 1}
+                                  aria-label="Move image right"
+                                  className="p-1 text-[#6B584C] hover:text-[#2C1E18] disabled:opacity-30"
+                                >
+                                  <ArrowRight className="w-3 h-3" />
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handlePromoteGalleryToPrimary(idx)}
+                                className="w-full py-1 text-[10px] font-medium text-[#7A2331] border border-[#E6DCCE] bg-white hover:bg-[#7A2331] hover:text-white transition-colors"
+                              >
+                                Set Primary
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <textarea
@@ -618,7 +979,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
 
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#7A2331] text-white text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#5F1924]"
+                  disabled={uploadingPrimary || Boolean(uploadingGalleryStatus)}
+                  className="px-6 py-2.5 bg-[#7A2331] text-white text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#5F1924] disabled:opacity-60"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>{prodForm.id ? 'Update Product' : 'Publish Product'}</span>
@@ -640,8 +1002,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({ onNaviga
                     {products.map((p) => (
                       <tr key={p.id}>
                         <td className="p-3.5">
-                          <p className="font-medium text-[#2C1E18]">{p.title}</p>
-                          <p className="text-[#6B584C]">{p.categoryName}</p>
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-12 shrink-0 bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden">
+                              <SmartImage
+                                src={p.images[0] || ''}
+                                alt={p.title}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                            <div>
+                              <p className="font-medium text-[#2C1E18]">{p.title}</p>
+                              <p className="text-[#6B584C]">
+                                {p.categoryName} · {p.images.length} {p.images.length === 1 ? 'photo' : 'photos'}
+                              </p>
+                            </div>
+                          </div>
                         </td>
                         <td className="p-3.5 font-mono text-[#6B584C]">{p.sku}</td>
                         <td className="p-3.5 tabular-nums font-medium">{formatINR(p.sellingPrice)}</td>

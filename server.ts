@@ -20,7 +20,12 @@ const app = express();
 
 // Trust Hostinger / Nginx / LiteSpeed reverse proxy headers
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '1mb' }));
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.path === '/api/uploads/product-image') {
+    return next();
+  }
+  return express.json({ limit: '1mb' })(req, res, next);
+});
 
 // Optional explicit origin allowlist for split static + Node.js Hostinger deployments
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
@@ -46,6 +51,164 @@ if (allowedOrigins.length > 0) {
 
 // Ephemeral server-only HMAC secret for Razorpay sandbox signature verification when live keys are unset
 const SANDBOX_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
+
+// Resolve Firebase Project ID for RS256 ID token verification (works in Node 18+ without JSON import assertions)
+function resolveFirebaseProjectId(): string {
+  if (process.env.FIREBASE_PROJECT_ID?.trim()) {
+    return process.env.FIREBASE_PROJECT_ID.trim();
+  }
+  try {
+    const cfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as { projectId?: string };
+      if (parsed.projectId) return parsed.projectId;
+    }
+  } catch (err) {
+    console.warn('Could not read firebase-applet-config.json for projectId:', err);
+  }
+  return '';
+}
+
+const FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
+const ADMIN_EMAILS = new Set(
+  (process.env.ADMIN_EMAILS || 'somyaj181@gmail.com')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+);
+
+// Persistent directory for uploaded product images (outside dist/ so rebuilds never wipe uploads)
+const UPLOADS_DIR = process.env.UPLOADS_DIR
+  ? path.resolve(process.env.UPLOADS_DIR)
+  : path.resolve(__dirname, 'uploads');
+fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+
+app.use(
+  '/uploads',
+  express.static(UPLOADS_DIR, {
+    maxAge: '30d',
+    immutable: true,
+    dotfiles: 'deny',
+    index: false,
+    setHeaders(res) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
+  })
+);
+
+let cachedFirebaseCerts: { certs: Record<string, string>; expiresAt: number } | null = null;
+
+async function getFirebasePublicCerts(): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (cachedFirebaseCerts && cachedFirebaseCerts.expiresAt > now) {
+    return cachedFirebaseCerts.certs;
+  }
+  const resp = await fetch(
+    'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com'
+  );
+  if (!resp.ok) {
+    throw new Error('Failed to fetch Firebase public verification certificates.');
+  }
+  const certs = (await resp.json()) as Record<string, string>;
+  const cacheControl = resp.headers.get('cache-control') || '';
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const maxAgeSec = maxAgeMatch ? Math.min(Math.max(Number(maxAgeMatch[1]), 300), 86400) : 3600;
+  cachedFirebaseCerts = { certs, expiresAt: now + maxAgeSec * 1000 };
+  return certs;
+}
+
+function base64UrlDecode(str: string): Buffer {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4);
+  return Buffer.from(padded, 'base64');
+}
+
+async function verifyAdminBearerToken(authHeader: string | undefined): Promise<{ uid: string; email: string } | null> {
+  if (!authHeader || !authHeader.startsWith('Bearer ') || !FIREBASE_PROJECT_ID) {
+    return null;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+
+  const [headerB64, payloadB64, sigB64] = parts;
+  let header: { alg?: string; kid?: string };
+  let payload: {
+    iss?: string;
+    aud?: string;
+    sub?: string;
+    exp?: number;
+    iat?: number;
+    email?: string;
+    email_verified?: boolean;
+  };
+  try {
+    header = JSON.parse(base64UrlDecode(headerB64).toString('utf8'));
+    payload = JSON.parse(base64UrlDecode(payloadB64).toString('utf8'));
+  } catch {
+    return null;
+  }
+
+  if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) {
+    return null;
+  }
+
+  const certs = await getFirebasePublicCerts();
+  const certPem = certs[header.kid];
+  if (!certPem) return null;
+
+  const verifier = crypto.createVerify('RSA-SHA256');
+  verifier.update(`${headerB64}.${payloadB64}`);
+  verifier.end();
+  const validSig = verifier.verify(certPem, base64UrlDecode(sigB64));
+  if (!validSig) return null;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (
+    payload.aud !== FIREBASE_PROJECT_ID ||
+    payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}` ||
+    typeof payload.sub !== 'string' ||
+    payload.sub.length === 0 ||
+    payload.sub.length > 128 ||
+    typeof payload.exp !== 'number' ||
+    payload.exp <= nowSec ||
+    typeof payload.iat !== 'number' ||
+    payload.iat > nowSec + 60 ||
+    payload.email_verified !== true ||
+    typeof payload.email !== 'string' ||
+    !ADMIN_EMAILS.has(payload.email.toLowerCase())
+  ) {
+    return null;
+  }
+
+  return { uid: payload.sub, email: payload.email.toLowerCase() };
+}
+
+function detectImageExtension(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
+  if (buf.length < 12) return null;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'png';
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'webp';
+  }
+  return null;
+}
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -301,6 +464,54 @@ app.post('/api/payments/razorpay/verify', (req: Request, res: Response) => {
     return res.status(500).json({ verified: false, error: 'Payment verification error.' });
   }
 });
+
+// Admin Product Image Upload (verifies Firebase admin ID token, magic bytes, and 5MB cap)
+app.post(
+  '/api/uploads/product-image',
+  express.json({ limit: '8mb' }),
+  async (req: Request, res: Response) => {
+    try {
+      const adminUser = await verifyAdminBearerToken(req.headers.authorization);
+      if (!adminUser) {
+        return res.status(401).json({ error: 'Administrator authentication required to upload images.' });
+      }
+
+      const { dataUrl } = req.body as { dataUrl?: string; filename?: string };
+      if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+        return res.status(400).json({ error: 'Please provide a valid JPEG, PNG, or WebP image.' });
+      }
+
+      const match = dataUrl.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=]+)$/i);
+      if (!match) {
+        return res.status(400).json({ error: 'Only JPEG, PNG, and WebP images are supported.' });
+      }
+
+      const fileBuffer = Buffer.from(match[2], 'base64');
+      const MAX_BYTES = 5 * 1024 * 1024;
+      if (fileBuffer.length === 0 || fileBuffer.length > MAX_BYTES) {
+        return res.status(413).json({ error: 'Image must be smaller than 5 MB.' });
+      }
+
+      const ext = detectImageExtension(fileBuffer);
+      if (!ext) {
+        return res.status(400).json({ error: 'Invalid image file signature. Use a valid JPG, PNG, or WebP.' });
+      }
+
+      const safeName = `prod_${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${ext}`;
+      const targetPath = path.join(UPLOADS_DIR, safeName);
+      await fs.promises.writeFile(targetPath, fileBuffer);
+
+      return res.status(201).json({
+        url: `/uploads/${safeName}`,
+        filename: safeName,
+        size: fileBuffer.length,
+      });
+    } catch (err) {
+      console.error('Image upload error:', err);
+      return res.status(500).json({ error: 'Failed to save uploaded image. Please try again.' });
+    }
+  }
+);
 
 // Return JSON 404 for unknown API endpoints instead of SPA HTML
 app.all('/api/*', (_req: Request, res: Response) => {
