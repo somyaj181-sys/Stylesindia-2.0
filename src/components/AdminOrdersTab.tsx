@@ -10,6 +10,7 @@ import {
   Mail,
   Truck,
   Package,
+  XCircle,
 } from 'lucide-react';
 import { Order, OrderStatus } from '../types/store';
 import { formatINR } from '../utils/recommendations';
@@ -25,6 +26,14 @@ const ORDER_STATUSES: OrderStatus[] = [
   'Out for Delivery',
   'Delivered',
   'Cancelled',
+];
+
+const ADMIN_CANCEL_REASONS = [
+  'Customer requested cancellation',
+  'Item currently out of stock',
+  'Unable to verify phone or shipping address',
+  'Duplicate order',
+  'Other reason',
 ];
 
 interface ShiprocketTrackingResult {
@@ -100,6 +109,10 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
   const [bookingId, setBookingId] = useState<string | null>(null);
   const [trackingLoadingId, setTrackingLoadingId] = useState<string | null>(null);
   const [trackingData, setTrackingData] = useState<Record<string, ShiprocketTrackingResult>>({});
+  const [cancelOpenId, setCancelOpenId] = useState<string | null>(null);
+  const [cancelReason, setCancelReason] = useState<string>(ADMIN_CANCEL_REASONS[0]);
+  const [cancelNote, setCancelNote] = useState<string>('');
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const [parcelDrafts, setParcelDrafts] = useState<
     Record<string, { weightKg: number; lengthCm: number; breadthCm: number; heightCm: number }>
@@ -281,6 +294,23 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
       notify('Unable to retrieve tracking details right now.', 'error');
     } finally {
       setTrackingLoadingId(null);
+    }
+  };
+
+  const handleAdminCancelOrder = async (ord: Order) => {
+    setCancellingId(ord.id);
+    try {
+      const detail =
+        cancelReason === 'Other reason'
+          ? cancelNote.trim() || 'Cancelled by administrator.'
+          : cancelNote.trim()
+            ? `${cancelReason} — ${cancelNote.trim()}`
+            : cancelReason;
+      await onUpdateStatus(ord.id, 'Cancelled', `Cancelled by admin: ${detail}`.slice(0, 300));
+      setCancelOpenId(null);
+      setCancelNote('');
+    } finally {
+      setCancellingId(null);
     }
   };
 
@@ -492,38 +522,121 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
               </div>
 
               {/* Fulfillment Status & Tracking Note */}
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                <select
-                  value={ord.status}
-                  onChange={(e) =>
-                    void onUpdateStatus(ord.id, e.target.value as OrderStatus, orderNotes[ord.id])
-                  }
-                  className="sm:col-span-4 bg-white border border-[#E6DCCE] px-3 py-2 text-xs font-medium"
-                >
-                  {ORDER_STATUSES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  placeholder="Optional tracking update note..."
-                  value={orderNotes[ord.id] ?? ord.trackingNote ?? ''}
-                  onChange={(e) => setOrderNotes((prev) => ({ ...prev, [ord.id]: e.target.value }))}
-                  className="sm:col-span-6 bg-white border border-[#E6DCCE] px-3 py-2 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => void onUpdateStatus(ord.id, ord.status, orderNotes[ord.id])}
-                  className="sm:col-span-2 py-2 bg-[#2C1E18] text-white text-xs font-medium hover:bg-[#7A2331]"
-                >
-                  Save Note
-                </button>
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                  <select
+                    value={ord.status}
+                    onChange={(e) =>
+                      void onUpdateStatus(ord.id, e.target.value as OrderStatus, orderNotes[ord.id])
+                    }
+                    className="sm:col-span-3 bg-white border border-[#E6DCCE] px-3 py-2 text-xs font-medium"
+                  >
+                    {ORDER_STATUSES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    placeholder="Optional tracking update note..."
+                    value={orderNotes[ord.id] ?? ord.trackingNote ?? ''}
+                    onChange={(e) => setOrderNotes((prev) => ({ ...prev, [ord.id]: e.target.value }))}
+                    className="sm:col-span-5 bg-white border border-[#E6DCCE] px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void onUpdateStatus(ord.id, ord.status, orderNotes[ord.id])}
+                    className="sm:col-span-2 py-2 bg-[#2C1E18] text-white text-xs font-medium hover:bg-[#7A2331]"
+                  >
+                    Save Note
+                  </button>
+                  {ord.status !== 'Cancelled' ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCancelOpenId(cancelOpenId === ord.id ? null : ord.id);
+                        setCancelReason(ADMIN_CANCEL_REASONS[0]);
+                        setCancelNote('');
+                      }}
+                      className="sm:col-span-2 py-2 border border-[#7A2331]/40 bg-white text-[#7A2331] text-xs font-medium hover:bg-[#7A2331] hover:text-white transition-colors inline-flex items-center justify-center gap-1"
+                    >
+                      <XCircle className="w-3.5 h-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  ) : (
+                    <span className="sm:col-span-2 py-2 text-center border border-[#7A2331]/25 bg-[#7A2331]/8 text-[#7A2331] text-xs font-medium">
+                      Cancelled
+                    </span>
+                  )}
+                </div>
+
+                {cancelOpenId === ord.id && ord.status !== 'Cancelled' && (
+                  <div className="bg-[#FFF7F5] border border-[#7A2331]/35 p-4 space-y-3 text-xs">
+                    <p className="font-medium text-[#7A2331]">
+                      Confirm cancellation for Order #{ord.orderNumber}?
+                    </p>
+                    {ord.paymentMethod === 'RAZORPAY' && ord.paymentStatus === 'PAID' && (
+                      <p className="text-[#6B584C]">
+                        This order was paid via Razorpay — remember to issue the refund from your Razorpay dashboard.
+                      </p>
+                    )}
+                    {(ord.shiprocketOrderId || ord.awbCode) && (
+                      <p className="text-[#6B584C]">
+                        Shiprocket shipment detected ({ord.awbCode || ord.shiprocketOrderId}) — remember to cancel the pickup inside Shiprocket if not yet handed over.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <select
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        className="bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+                      >
+                        {ADMIN_CANCEL_REASONS.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        maxLength={180}
+                        placeholder="Optional cancellation note shown to customer..."
+                        value={cancelNote}
+                        onChange={(e) => setCancelNote(e.target.value)}
+                        className="bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        disabled={cancellingId === ord.id}
+                        onClick={() => void handleAdminCancelOrder(ord)}
+                        className="px-4 py-2 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924] disabled:opacity-60"
+                      >
+                        {cancellingId === ord.id ? 'Cancelling...' : 'Confirm Cancellation'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cancellingId === ord.id}
+                        onClick={() => setCancelOpenId(null)}
+                        className="px-4 py-2 border border-[#E6DCCE] bg-white text-xs text-[#6B584C] hover:text-[#2C1E18]"
+                      >
+                        Keep Order
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {ord.status === 'Cancelled' && (
+                  <div className="bg-[#FFF7F5] border border-[#7A2331]/25 px-4 py-2.5 text-xs text-[#7A2331]">
+                    <strong>Cancelled:</strong> {ord.trackingNote || 'Order was cancelled.'}
+                  </div>
+                )}
               </div>
 
               {/* Shiprocket Delivery Agent Panel */}
-              <div className="bg-white border border-[#E6DCCE] p-4 space-y-4">
+              <div className={`bg-white border border-[#E6DCCE] p-4 space-y-4 ${ord.status === 'Cancelled' ? 'opacity-70' : ''}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6DCCE]/60 pb-2.5">
                   <p className="text-xs font-medium text-[#2C1E18] flex items-center gap-1.5">
                     <Truck className="w-4 h-4 text-[#7A2331]" />
@@ -622,9 +735,9 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                   </div>
                   <button
                     type="button"
-                    disabled={bookingId === ord.id}
+                    disabled={bookingId === ord.id || ord.status === 'Cancelled'}
                     onClick={() => void handleBookShiprocket(ord)}
-                    className="col-span-2 py-2 px-3 bg-[#7A2331] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[#5F1924] disabled:opacity-60"
+                    className="col-span-2 py-2 px-3 bg-[#7A2331] text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 hover:bg-[#5F1924] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {bookingId === ord.id ? (
                       <>

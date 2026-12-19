@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ExternalLink, Heart, LogOut, MapPin, Package, Search, ShoppingBag, Trash2, Truck } from 'lucide-react';
+import { Check, ExternalLink, Heart, LogOut, MapPin, Package, Search, ShoppingBag, Trash2, Truck, XCircle } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { Order, OrderStatus } from '../types/store';
 import { formatINR } from '../utils/recommendations';
@@ -88,6 +88,113 @@ function OrderTimeline({ order }: { order: Order }) {
   );
 }
 
+const CUSTOMER_CANCEL_REASONS = [
+  'Ordered by mistake',
+  'Want to change size, color, or address',
+  'Delivery timeline is too long',
+  'Changed my mind',
+  'Other reason',
+];
+
+function CancelOrderAction({
+  order,
+  onCancel,
+}: {
+  order: Order;
+  onCancel: (orderId: string, reason?: string) => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [selectedReason, setSelectedReason] = useState(CUSTOMER_CANCEL_REASONS[0]);
+  const [customNote, setCustomNote] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const canCancel = order.status === 'Order Placed' || order.status === 'Confirmed';
+  if (!canCancel) return null;
+
+  const handleConfirm = async () => {
+    setSubmitting(true);
+    try {
+      const detail =
+        selectedReason === 'Other reason'
+          ? customNote.trim() || 'Cancelled by customer prior to dispatch.'
+          : customNote.trim()
+            ? `${selectedReason} — ${customNote.trim()}`
+            : selectedReason;
+      await onCancel(order.id, `Cancelled by customer: ${detail}`.slice(0, 300));
+      setOpen(false);
+      setCustomNote('');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="px-3.5 py-2 border border-[#7A2331]/40 bg-white text-xs font-medium text-[#7A2331] hover:bg-[#7A2331] hover:text-white transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+      >
+        <XCircle className="w-3.5 h-3.5" />
+        <span>Cancel Order</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="w-full bg-[#FFF7F5] border border-[#7A2331]/35 p-4 space-y-3 text-xs">
+      <p className="font-medium text-[#7A2331]">
+        Cancel Order #{order.orderNumber}?
+      </p>
+      {order.paymentMethod === 'RAZORPAY' && order.paymentStatus === 'PAID' && (
+        <p className="text-[#6B584C]">
+          Paid online via Razorpay — our team will process your refund to the original payment
+          method within 5–7 business days.
+        </p>
+      )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <select
+          value={selectedReason}
+          onChange={(e) => setSelectedReason(e.target.value)}
+          className="bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+        >
+          {CUSTOMER_CANCEL_REASONS.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+        <input
+          type="text"
+          maxLength={180}
+          placeholder="Optional note (e.g. wrong color selected)"
+          value={customNote}
+          onChange={(e) => setCustomNote(e.target.value)}
+          className="bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => void handleConfirm()}
+          className="px-4 py-2 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924] disabled:opacity-60"
+        >
+          {submitting ? 'Cancelling...' : 'Confirm Cancel'}
+        </button>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => setOpen(false)}
+          className="px-4 py-2 border border-[#E6DCCE] bg-white text-xs text-[#6B584C] hover:text-[#2C1E18]"
+        >
+          Keep Order
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export const AccountPage: React.FC<NavProps> = ({ onNavigate }) => {
   const {
     user,
@@ -101,6 +208,7 @@ export const AccountPage: React.FC<NavProps> = ({ onNavigate }) => {
     signOut,
     saveAddress,
     deleteAddress,
+    cancelOrder,
     deleteMyAccountData,
   } = useStore();
 
@@ -297,6 +405,11 @@ export const AccountPage: React.FC<NavProps> = ({ onNavigate }) => {
                   </div>
                 </div>
                 <OrderTimeline order={ord} />
+                {(ord.status === 'Order Placed' || ord.status === 'Confirmed') && (
+                  <div className="flex flex-wrap justify-end pt-1">
+                    <CancelOrderAction order={ord} onCancel={cancelOrder} />
+                  </div>
+                )}
               </div>
             ))
           )}
@@ -568,15 +681,6 @@ export const OrdersPage: React.FC<NavProps> = ({ onNavigate }) => {
                     <p className="text-lg font-semibold text-[#2C1E18]">{formatINR(ord.totalAmount)}</p>
                     <p className="text-xs font-medium text-[#7A2331]">{ord.status}</p>
                   </div>
-                  {(ord.status === 'Order Placed' || ord.status === 'Confirmed') && (
-                    <button
-                      type="button"
-                      onClick={() => void cancelOrder(ord.id)}
-                      className="px-3.5 py-2 border border-[#E6DCCE] bg-white text-xs text-[#6B584C] hover:border-[#7A2331] hover:text-[#7A2331]"
-                    >
-                      Cancel Order
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -598,6 +702,11 @@ export const OrdersPage: React.FC<NavProps> = ({ onNavigate }) => {
               </div>
 
               <OrderTimeline order={ord} />
+              {(ord.status === 'Order Placed' || ord.status === 'Confirmed') && (
+                <div className="flex flex-wrap justify-end pt-1">
+                  <CancelOrderAction order={ord} onCancel={cancelOrder} />
+                </div>
+              )}
             </article>
           ))}
         </div>
@@ -609,7 +718,7 @@ export const OrdersPage: React.FC<NavProps> = ({ onNavigate }) => {
 export const TrackOrderPage: React.FC<NavProps & { initialOrderNum?: string }> = ({
   initialOrderNum = '',
 }) => {
-  const { user, orders, signInWithGoogle } = useStore();
+  const { user, orders, signInWithGoogle, cancelOrder } = useStore();
   const [queryNum, setQueryNum] = useState(initialOrderNum);
 
   const matchedOrder = useMemo(() => {
@@ -674,6 +783,11 @@ export const TrackOrderPage: React.FC<NavProps & { initialOrderNum?: string }> =
                 </div>
               </div>
               <OrderTimeline order={matchedOrder} />
+              {(matchedOrder.status === 'Order Placed' || matchedOrder.status === 'Confirmed') && (
+                <div className="flex flex-wrap justify-end pt-1">
+                  <CancelOrderAction order={matchedOrder} onCancel={cancelOrder} />
+                </div>
+              )}
             </div>
           ) : (
             <div className="bg-[#FBF9F5] border border-[#E6DCCE] p-8 text-sm text-[#6B584C]">
