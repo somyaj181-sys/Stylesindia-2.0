@@ -288,6 +288,37 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "lastPrompt", "lastReply", "escalated", "createdAt", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "AI-generated or admin-authored SEO blog article with images, FAQs, product links, and draft/published status.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 180 },
+        "slug": { "type": "string", "maxLength": 180, "pattern": "^[a-z0-9-]+$" },
+        "excerpt": { "type": "string", "maxLength": 400 },
+        "content": { "type": "string", "maxLength": 30000 },
+        "featuredImage": { "type": "string", "maxLength": 500 },
+        "featuredImageAlt": { "type": "string", "maxLength": 240 },
+        "galleryImages": { "type": "array", "description": "Up to 6 inline blog image URLs" },
+        "galleryImageAlts": { "type": "array", "description": "Alt texts matching galleryImages" },
+        "category": { "type": "string", "maxLength": 60 },
+        "tags": { "type": "array", "description": "Up to 10 blog tags" },
+        "seoTitle": { "type": "string", "maxLength": 120 },
+        "seoDescription": { "type": "string", "maxLength": 300 },
+        "focusKeyword": { "type": "string", "maxLength": 120 },
+        "secondaryKeywords": { "type": "array", "description": "Up to 10 secondary SEO keywords" },
+        "faqs": { "type": "array", "description": "Up to 12 FAQ objects { question, answer }" },
+        "relatedProductIds": { "type": "array", "description": "Up to 8 linked StylesIndia product IDs" },
+        "author": { "type": "string", "maxLength": 80 },
+        "readingTimeMinutes": { "type": "number" },
+        "isFeatured": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["draft", "published"] },
+        "publishedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "slug", "excerpt", "content", "featuredImage", "category", "seoTitle", "seoDescription", "focusKeyword", "author", "readingTimeMinutes", "isFeatured", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -346,6 +377,10 @@
     "/chatConversations/{conversationId}": {
       "schema": { "$ref": "#/entities/ChatConversation" },
       "description": "StylesIndia Assistant chat logs scoped to owner or admin."
+    },
+    "/blogs/{blogId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Published blogs publicly readable; drafts and all mutations strictly admin-only."
     }
   }
 }

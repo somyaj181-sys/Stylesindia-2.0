@@ -666,6 +666,367 @@ app.post("/api/shipping/shiprocket/track", async (req, res) => {
     });
   }
 });
+var BLOG_CATEGORIES_LIST = [
+  "Women's Fashion",
+  "Ethnic Wear",
+  "Unstitched Suits",
+  "Kids Fashion",
+  "Fashion Trends",
+  "Styling Tips",
+  "Fashion Guides"
+];
+var CURATED_BLOG_MEDIA = [
+  {
+    url: "/assets/blog/blog_embroidery_craft.jpg",
+    topics: ["embroidery", "zardozi", "banarasi", "chanderi", "unstitched", "fabric", "craft", "silk", "care", "suit", "women"]
+  },
+  {
+    url: "/assets/blog/blog_festive_styling.jpg",
+    topics: ["wedding", "festive", "styling", "trend", "dupatta", "guide", "ethnic", "jewelry", "occasion", "diwali", "sangeet", "women"]
+  },
+  {
+    url: "/assets/blog/blog_kids_jodhpuri.jpg",
+    topics: ["kids", "jodhpuri", "boys", "bandhgala", "tailored", "children", "size", "fit", "royal", "wedding"]
+  }
+];
+function slugifyServerBlog(input) {
+  return input.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, "").replace(/\s+/g, "-").replace(/-+/g, "-").replace(/(^-|-$)/g, "").slice(0, 160);
+}
+function pickCuratedImagesForTopic(keyword, category, catalogItems) {
+  const q = `${keyword} ${category}`.toLowerCase();
+  const scored = CURATED_BLOG_MEDIA.map((m) => {
+    let score = 0;
+    for (const t of m.topics) {
+      if (q.includes(t)) score += 3;
+    }
+    if (q.includes("kid") && m.url.includes("kids")) score += 8;
+    if (q.includes("jodhpuri") && m.url.includes("jodhpuri")) score += 8;
+    if ((q.includes("unstitched") || q.includes("embroid") || q.includes("silk")) && m.url.includes("embroidery")) score += 5;
+    if ((q.includes("style") || q.includes("trend") || q.includes("wedding") || q.includes("dupatta")) && m.url.includes("festive")) score += 5;
+    return { url: m.url, score };
+  }).sort((a, b) => b.score - a.score);
+  const uniquePool = scored.map((s) => s.url);
+  for (const item of catalogItems) {
+    if (item.image && typeof item.image === "string" && !uniquePool.includes(item.image)) {
+      uniquePool.push(item.image);
+    }
+  }
+  const featured = uniquePool[0] || "/assets/blog/blog_embroidery_craft.jpg";
+  const inline1 = uniquePool[1] || "/assets/blog/blog_festive_styling.jpg";
+  const inline2 = uniquePool[2] || "/assets/blog/blog_kids_jodhpuri.jpg";
+  return { featured, inline1, inline2 };
+}
+function resolveFirestoreDatabaseId() {
+  if (process.env.FIREBASE_DATABASE_ID?.trim()) {
+    return process.env.FIREBASE_DATABASE_ID.trim();
+  }
+  try {
+    const cfgPath = path.resolve(__dirname, "firebase-applet-config.json");
+    if (fs.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+      if (parsed.firestoreDatabaseId) return parsed.firestoreDatabaseId;
+    }
+  } catch {
+  }
+  return "(default)";
+}
+var FIRESTORE_DATABASE_ID = resolveFirestoreDatabaseId();
+app.post("/api/blog/generate", async (req, res) => {
+  try {
+    const adminUser = await verifyAdminBearerToken(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(401).json({ error: "Administrator authentication required to generate blogs." });
+    }
+    const body = req.body;
+    const keyword = typeof body.keyword === "string" ? body.keyword.trim().slice(0, 180) : "";
+    if (keyword.length < 3) {
+      return res.status(400).json({ error: "Please enter a blog keyword or topic (at least 3 characters)." });
+    }
+    const requestedCategory = typeof body.category === "string" && BLOG_CATEGORIES_LIST.includes(body.category) ? body.category : "";
+    const tone = typeof body.tone === "string" && body.tone.trim() ? body.tone.trim().slice(0, 120) : "Refined, authoritative, warm Indian luxury fashion magazine editorial";
+    const catalogItems = Array.isArray(body.catalogItems) ? body.catalogItems.filter((c) => typeof c?.id === "string" && typeof c?.title === "string").slice(0, 20).map((c) => ({
+      id: String(c.id).slice(0, 128),
+      title: String(c.title).slice(0, 160),
+      categoryName: String(c.categoryName || "").slice(0, 80),
+      price: Number(c.price) || 0,
+      image: typeof c.image === "string" ? c.image.slice(0, 500) : ""
+    })) : [];
+    const catalogContext = catalogItems.length > 0 ? catalogItems.map((c) => `- ID: ${c.id} | Title: ${c.title} | Category: ${c.categoryName} | Price: \u20B9${c.price}`).join("\n") : "No catalog items passed.";
+    const prompt = `Write a complete, original, long-form SEO-optimized fashion blog post for StylesIndia ("Discover Your Style. Wear Your Elegance.") \u2014 an Indian luxury ethnic wear boutique specializing in Ladies' Unstitched Embroidered Suits (Chanderi, Banarasi, Lucknowi Chikankari) and Kids' Royal Jodhpuri Suits.
+
+Target Keyword / Topic: "${keyword}"
+${requestedCategory ? `Preferred Category: ${requestedCategory}` : `Choose the best category from: ${BLOG_CATEGORIES_LIST.join(", ")}`}
+Tone: ${tone}
+
+Live StylesIndia Product Catalogue (pick 2 to 4 relevant product IDs ONLY from this list for relatedProductIds):
+${catalogContext}
+
+Content Requirements:
+- Write 850 to 1,250 words in natural, engaging English suitable for Indian ethnic fashion readers.
+- Structure the article in clean Markdown-lite:
+  - Start directly with an engaging 1-paragraph introduction (NO H1 heading in the body \u2014 the title is rendered separately as H1).
+  - Use clear "## " H2 headings and "### " H3 subheadings.
+  - Include bullet lists ("- **Point:** detail") and numbered checklists ("1. **Step:** detail") where helpful.
+  - Place exactly TWO standalone image placeholder lines at natural section breaks inside the article using this exact syntax:
+    ![Descriptive SEO alt text relevant to that section](__IMAGE_1__)
+    and later:
+    ![Descriptive SEO alt text relevant to that section](__IMAGE_2__)
+  - End with a "## Final Thoughts" or "## Conclusion" section inviting readers to explore StylesIndia's handcrafted ensembles.
+- Do NOT stuff keywords awkwardly. Keep seoTitle 35\u201360 characters and seoDescription 120\u2013158 characters.
+- Include 4\u20135 helpful, authentic FAQs.
+- Provide 3 descriptive, watermark-free SEO alt texts: featuredImageAlt, inlineImage1Alt, inlineImage2Alt.`;
+    const ai = getGeminiClient();
+    let interaction = null;
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        interaction = await ai.interactions.create({
+          model: "gemini-helium",
+          input: prompt,
+          system_instruction: "You are a senior fashion editor and SEO strategist for StylesIndia, a luxury Indian ethnic wear boutique. Return strictly valid JSON matching the provided schema.",
+          generation_config: { thinking_level: "low" },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: {
+              type: "object",
+              properties: {
+                title: { type: "string" },
+                slug: { type: "string" },
+                excerpt: { type: "string" },
+                content: { type: "string" },
+                category: { type: "string" },
+                tags: { type: "array", items: { type: "string" } },
+                seoTitle: { type: "string" },
+                seoDescription: { type: "string" },
+                focusKeyword: { type: "string" },
+                secondaryKeywords: { type: "array", items: { type: "string" } },
+                featuredImageAlt: { type: "string" },
+                inlineImage1Alt: { type: "string" },
+                inlineImage2Alt: { type: "string" },
+                faqs: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      question: { type: "string" },
+                      answer: { type: "string" }
+                    },
+                    required: ["question", "answer"]
+                  }
+                },
+                relatedProductIds: { type: "array", items: { type: "string" } }
+              },
+              required: [
+                "title",
+                "slug",
+                "excerpt",
+                "content",
+                "category",
+                "tags",
+                "seoTitle",
+                "seoDescription",
+                "focusKeyword",
+                "secondaryKeywords",
+                "featuredImageAlt",
+                "inlineImage1Alt",
+                "inlineImage2Alt",
+                "faqs",
+                "relatedProductIds"
+              ]
+            }
+          },
+          store: false
+        });
+        break;
+      } catch (err) {
+        const errStatus = getHttpStatusFromError(err);
+        const isTransient = errStatus === 429 || errStatus === 502 || errStatus === 503 || errStatus === 504;
+        if (!isTransient || attempt === maxAttempts) throw err;
+        await sleep(600 * attempt);
+      }
+    }
+    const rawJson = interaction?.output_text?.trim();
+    if (!rawJson) {
+      return res.status(502).json({ error: "AI returned an empty blog response. Please try again." });
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      const cleaned = rawJson.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim();
+      parsed = JSON.parse(cleaned);
+    }
+    const chosenCategory = requestedCategory || (BLOG_CATEGORIES_LIST.includes(parsed.category) ? parsed.category : "Ethnic Wear");
+    const images = pickCuratedImagesForTopic(keyword, chosenCategory, catalogItems);
+    const safeContent = String(parsed.content || "").replace(/__IMAGE_1__/g, images.inline1).replace(/__IMAGE_2__/g, images.inline2).trim().slice(0, 29e3);
+    const words = safeContent.split(/\s+/).filter(Boolean).length;
+    const validCatalogIds = new Set(catalogItems.map((c) => c.id));
+    const relatedProductIds = (Array.isArray(parsed.relatedProductIds) ? parsed.relatedProductIds : []).filter((id) => validCatalogIds.has(id)).slice(0, 6);
+    const finalSlug = slugifyServerBlog(parsed.slug || parsed.title || keyword) || `blog-${Date.now()}`;
+    return res.json({
+      title: String(parsed.title || keyword).trim().slice(0, 180),
+      slug: finalSlug,
+      excerpt: String(parsed.excerpt || "").trim().slice(0, 400),
+      content: safeContent,
+      featuredImage: images.featured,
+      featuredImageAlt: String(parsed.featuredImageAlt || parsed.title || keyword).trim().slice(0, 240),
+      galleryImages: [images.inline1, images.inline2],
+      galleryImageAlts: [
+        String(parsed.inlineImage1Alt || `${keyword} styling detail`).trim().slice(0, 240),
+        String(parsed.inlineImage2Alt || `${keyword} editorial showcase`).trim().slice(0, 240)
+      ],
+      category: chosenCategory,
+      tags: (Array.isArray(parsed.tags) ? parsed.tags : []).map((t) => String(t).trim().slice(0, 50)).filter(Boolean).slice(0, 10),
+      seoTitle: String(parsed.seoTitle || parsed.title || keyword).trim().slice(0, 120),
+      seoDescription: String(parsed.seoDescription || parsed.excerpt || "").trim().slice(0, 300),
+      focusKeyword: String(parsed.focusKeyword || keyword).trim().slice(0, 120),
+      secondaryKeywords: (Array.isArray(parsed.secondaryKeywords) ? parsed.secondaryKeywords : []).map((k) => String(k).trim().slice(0, 80)).filter(Boolean).slice(0, 10),
+      faqs: (Array.isArray(parsed.faqs) ? parsed.faqs : []).filter((f) => f && typeof f.question === "string" && typeof f.answer === "string").map((f) => ({
+        question: f.question.trim().slice(0, 260),
+        answer: f.answer.trim().slice(0, 1e3)
+      })).slice(0, 10),
+      relatedProductIds: relatedProductIds.length > 0 ? relatedProductIds : catalogItems.slice(0, 2).map((c) => c.id),
+      author: "StylesIndia",
+      readingTimeMinutes: Math.max(1, Math.min(60, Math.round(words / 200)))
+    });
+  } catch (err) {
+    console.error("AI Blog generation error:", err);
+    const rawMessage = err instanceof Error ? err.message : String(err ?? "");
+    const status = getHttpStatusFromError(err);
+    if (rawMessage.includes("GEMINI_API_KEY is not configured")) {
+      return res.status(503).json({ error: "GEMINI_API_KEY is not configured on the server." });
+    }
+    if (status === 429 || rawMessage.includes("RESOURCE_EXHAUSTED")) {
+      return res.status(429).json({
+        error: "Gemini API rate limit reached. Please wait a few seconds and click Generate Blog again."
+      });
+    }
+    if (status === 503 || rawMessage.includes("UNAVAILABLE")) {
+      return res.status(503).json({
+        error: "The AI writer is temporarily busy. Please retry in a moment."
+      });
+    }
+    return res.status(500).json({ error: "Failed to generate blog post. Please try again." });
+  }
+});
+app.post("/api/blog/regenerate-title", async (req, res) => {
+  try {
+    const adminUser = await verifyAdminBearerToken(req.headers.authorization);
+    if (!adminUser) {
+      return res.status(401).json({ error: "Administrator authentication required." });
+    }
+    const { keyword, currentTitle } = req.body;
+    const topic = String(keyword || currentTitle || "").trim().slice(0, 180);
+    if (!topic) {
+      return res.status(400).json({ error: "Provide a keyword or current title to regenerate." });
+    }
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: "gemini-helium",
+      input: `Generate ONE fresh, compelling, click-worthy SEO blog title (45-70 chars) different from "${currentTitle || ""}" for the Indian ethnic wear brand StylesIndia on the topic: "${topic}". Also provide a matching slug, seoTitle (40-60 chars), and seoDescription (125-155 chars).`,
+      system_instruction: "Return strictly valid JSON matching the schema.",
+      generation_config: { thinking_level: "low" },
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: {
+          type: "object",
+          properties: {
+            title: { type: "string" },
+            slug: { type: "string" },
+            seoTitle: { type: "string" },
+            seoDescription: { type: "string" }
+          },
+          required: ["title", "slug", "seoTitle", "seoDescription"]
+        }
+      },
+      store: false
+    });
+    const text = interaction.output_text?.trim();
+    if (!text) return res.status(502).json({ error: "AI returned an empty title response." });
+    const data = JSON.parse(text.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim());
+    return res.json({
+      title: String(data.title || topic).trim().slice(0, 180),
+      slug: slugifyServerBlog(data.slug || data.title || topic),
+      seoTitle: String(data.seoTitle || data.title || topic).trim().slice(0, 120),
+      seoDescription: String(data.seoDescription || "").trim().slice(0, 300)
+    });
+  } catch (err) {
+    console.error("Regenerate blog title error:", err);
+    return res.status(500).json({ error: "Unable to regenerate title right now. Please try again." });
+  }
+});
+function escapeXml(str) {
+  return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+}
+app.get("/sitemap.xml", async (req, res) => {
+  const configuredBase = (process.env.APP_URL || "").trim().replace(/\/+$/, "");
+  const inferredBase = `${req.protocol}://${req.get("host")}`;
+  const baseUrl = configuredBase || inferredBase;
+  const today = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+  const staticPaths = [
+    { path: "/", priority: "1.0", freq: "daily" },
+    { path: "/#/shop", priority: "0.9", freq: "daily" },
+    { path: "/#/women", priority: "0.9", freq: "weekly" },
+    { path: "/#/kids", priority: "0.9", freq: "weekly" },
+    { path: "/#/new-arrivals", priority: "0.8", freq: "weekly" },
+    { path: "/#/blog", priority: "0.9", freq: "daily" },
+    { path: "/#/style-profile", priority: "0.7", freq: "monthly" },
+    { path: "/#/about", priority: "0.6", freq: "monthly" },
+    { path: "/#/contact", priority: "0.6", freq: "monthly" },
+    { path: "/#/faqs", priority: "0.5", freq: "monthly" }
+  ];
+  const blogEntries = [];
+  if (FIREBASE_PROJECT_ID) {
+    try {
+      const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID)}/documents/blogs?pageSize=200`;
+      const fsResp = await fetch(restUrl);
+      if (fsResp.ok) {
+        const fsJson = await fsResp.json();
+        for (const docItem of fsJson.documents || []) {
+          const status = docItem.fields?.status?.stringValue;
+          const slug = docItem.fields?.slug?.stringValue;
+          if (status === "published" && slug) {
+            const rawDate = docItem.fields?.publishedAt?.stringValue || today;
+            const lastmod = rawDate.slice(0, 10);
+            blogEntries.push({
+              loc: `${baseUrl}/#/blog/${encodeURIComponent(slug)}`,
+              lastmod,
+              priority: "0.8",
+              freq: "weekly"
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Sitemap Firestore blog read skipped:", err);
+    }
+  }
+  const urls = [
+    ...staticPaths.map((s) => ({
+      loc: `${baseUrl}${s.path}`,
+      lastmod: today,
+      priority: s.priority,
+      freq: s.freq
+    })),
+    ...blogEntries
+  ];
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map(
+    (u) => `  <url>
+    <loc>${escapeXml(u.loc)}</loc>
+    <lastmod>${escapeXml(u.lastmod)}</lastmod>
+    <changefreq>${u.freq}</changefreq>
+    <priority>${u.priority}</priority>
+  </url>`
+  ).join("\n")}
+</urlset>`;
+  res.setHeader("Content-Type", "application/xml; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=300");
+  return res.send(xml);
+});
 app.all("/api/*", (_req, res) => {
   res.status(404).json({ error: "API endpoint not found." });
 });

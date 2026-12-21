@@ -78,6 +78,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                   My Style Profile &amp; Quiz
                 </button>
               </li>
+              <li>
+                <button type="button" onClick={() => onNavigate('/blog')} className="hover:text-white transition-colors">
+                  Journal / Blog
+                </button>
+              </li>
             </ul>
           </div>
 

@@ -13,6 +13,7 @@ import {
   Settings,
   ShieldAlert,
   ShoppingBag,
+  Sparkles,
   Star,
   Tag,
   Trash2,
@@ -35,10 +36,12 @@ import { IMG_KIDS_MAROON, IMG_WOMEN_IVORY } from '../data/seedCatalog';
 import { SmartImage } from '../components/SmartImage';
 import { uploadProductImageFile } from '../lib/imageUpload';
 import { AdminOrdersTab } from '../components/AdminOrdersTab';
+import { AdminBlogTab } from '../components/AdminBlogTab';
 
 interface AdminDashboardPageProps {
   onNavigate: (path: string) => void;
   initialTab?: string;
+  initialEditId?: string;
 }
 
 type AdminTab =
@@ -50,6 +53,7 @@ type AdminTab =
   | 'tickets'
   | 'coupons'
   | 'reviews'
+  | 'blog'
   | 'settings';
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -96,6 +100,7 @@ const EMPTY_PRODUCT_FORM = {
 export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onNavigate,
   initialTab,
+  initialEditId,
 }) => {
   const {
     user,
@@ -134,6 +139,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     'tickets',
     'coupons',
     'reviews',
+    'blog',
     'settings',
   ];
   const resolvedInitialTab: AdminTab =
@@ -518,6 +524,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     { key: 'tickets', label: `Support (${allTickets.length})`, icon: <Headphones className="w-4 h-4" /> },
     { key: 'coupons', label: `Coupons (${coupons.length})`, icon: <Tag className="w-4 h-4" /> },
     { key: 'reviews', label: `Reviews (${allReviews.length})`, icon: <Star className="w-4 h-4" /> },
+    { key: 'blog', label: 'AI Blog Assistant', icon: <Sparkles className="w-4 h-4" /> },
     { key: 'settings', label: 'Edit Content & Address', icon: <Edit3 className="w-4 h-4" /> },
   ];
 
@@ -1425,7 +1432,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
           )}
 
-          {/* 9. STOREFRONT, RECOMMENDATION & CHATBOT CONFIG */}
+          {/* 9. AI BLOG ASSISTANT */}
+          {activeTab === 'blog' && (
+            <AdminBlogTab onNavigate={onNavigate} initialEditId={initialEditId} />
+          )}
+
+          {/* 10. STOREFRONT, RECOMMENDATION & CHATBOT CONFIG */}
           {activeTab === 'settings' && (
             <form
               onSubmit={(e) => {

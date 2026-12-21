@@ -345,6 +345,45 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidBlog(data) {
+      return data.keys().hasAll([
+        'title', 'slug', 'excerpt', 'content', 'featuredImage', 'category',
+        'seoTitle', 'seoDescription', 'focusKeyword', 'author',
+        'readingTimeMinutes', 'isFeatured', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'title', 'slug', 'excerpt', 'content', 'featuredImage', 'featuredImageAlt',
+        'galleryImages', 'galleryImageAlts', 'category', 'tags', 'seoTitle',
+        'seoDescription', 'focusKeyword', 'secondaryKeywords', 'faqs',
+        'relatedProductIds', 'author', 'readingTimeMinutes', 'isFeatured',
+        'status', 'publishedAt', 'createdAt', 'updatedAt'
+      ]) &&
+      isBoundedString(data.title, 3, 180) &&
+      isBoundedString(data.slug, 3, 180) &&
+      data.slug.matches('^[a-z0-9-]+$') &&
+      isBoundedString(data.excerpt, 10, 400) &&
+      isBoundedString(data.content, 50, 30000) &&
+      isBoundedString(data.featuredImage, 1, 500) &&
+      isOptionalString(data, 'featuredImageAlt', 240) &&
+      (!('galleryImages' in data) || isStringList(data.galleryImages, 6)) &&
+      (!('galleryImageAlts' in data) || isStringList(data.galleryImageAlts, 6)) &&
+      isBoundedString(data.category, 2, 60) &&
+      (!('tags' in data) || isStringList(data.tags, 10)) &&
+      isBoundedString(data.seoTitle, 3, 120) &&
+      isBoundedString(data.seoDescription, 10, 300) &&
+      isBoundedString(data.focusKeyword, 2, 120) &&
+      (!('secondaryKeywords' in data) || isStringList(data.secondaryKeywords, 10)) &&
+      (!('faqs' in data) || (data.faqs is list && data.faqs.size() <= 12 && (data.faqs.size() == 0 || data.faqs[0] is map))) &&
+      (!('relatedProductIds' in data) || isStringList(data.relatedProductIds, 8)) &&
+      isBoundedString(data.author, 2, 80) &&
+      data.readingTimeMinutes is number && data.readingTimeMinutes >= 1 && data.readingTimeMinutes <= 60 &&
+      data.isFeatured is bool &&
+      data.status in ['draft', 'published'] &&
+      isOptionalString(data, 'publishedAt', 40) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Admins registry: Admin-only read/write
@@ -541,6 +580,15 @@ service cloud.firestore {
           (isVerifiedUser() && existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['lastPrompt', 'lastReply', 'escalated', 'updatedAt']))
         );
       allow delete: if isValidId(conversationId) && isAdmin();
+    }
+
+    // Blogs: Public read for published articles; drafts and all writes strictly Admin-only
+    match /blogs/{blogId} {
+      allow get: if isValidId(blogId) && (existing().status == 'published' || isAdmin());
+      allow list: if existing().status == 'published' || isAdmin();
+      allow create: if isValidId(blogId) && isValidBlog(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isValidId(blogId) && isValidBlog(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && isAdmin();
+      allow delete: if isValidId(blogId) && isAdmin();
     }
   }
 }

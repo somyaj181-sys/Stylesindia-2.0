@@ -33,7 +33,9 @@ import {
   SEED_COUPONS,
   SEED_PRODUCTS,
 } from '../data/seedCatalog';
+import { SEED_BLOGS, estimateReadingTime, slugifyBlog } from '../data/seedBlogs';
 import {
+  BlogPost,
   CartItem,
   Category,
   Coupon,
@@ -86,6 +88,9 @@ interface StoreContextValue {
   allTickets: SupportTicket[];
   allUsers: { id: string; uid: string; displayName: string; role: string }[];
   allReviews: Review[];
+  blogs: BlogPost[];
+  allBlogs: BlogPost[];
+  blogsSyncedToDb: boolean;
 
   // Cart & Wishlist actions
   addToCart: (product: Product, color: string, sizeOrCut: string, quantity?: number) => Promise<void>;
@@ -156,6 +161,9 @@ interface StoreContextValue {
   adminDeleteCoupon: (couponId: string) => Promise<void>;
   adminModerateReview: (reviewId: string, status: 'published' | 'hidden') => Promise<void>;
   adminSaveSiteSettings: (settings: SiteSettings) => Promise<void>;
+  adminSaveBlog: (blog: Omit<BlogPost, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<BlogPost>;
+  adminDeleteBlog: (blogId: string) => Promise<void>;
+  adminSeedBlogs: () => Promise<void>;
 
   // UI Helpers
   cartDrawerOpen: boolean;
@@ -215,6 +223,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [allTickets, setAllTickets] = useState<SupportTicket[]>([]);
   const [allUsers, setAllUsers] = useState<{ id: string; uid: string; displayName: string; role: string }[]>([]);
   const [allReviews, setAllReviews] = useState<Review[]>([]);
+  const [dbPublishedBlogs, setDbPublishedBlogs] = useState<BlogPost[]>([]);
+  const [allBlogs, setAllBlogs] = useState<BlogPost[]>([]);
 
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
@@ -241,6 +251,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const products = dbProducts.length > 0 ? dbProducts : SEED_PRODUCTS;
   const categories = dbCategories.length > 0 ? dbCategories : SEED_CATEGORIES;
   const coupons = dbCoupons.length > 0 ? dbCoupons : SEED_COUPONS;
+  const blogs = dbPublishedBlogs.length > 0 ? dbPublishedBlogs : SEED_BLOGS;
+  const blogsSyncedToDb = dbPublishedBlogs.length > 0 || allBlogs.length > 0;
   const catalogSyncedToDb = dbProducts.length > 0;
   const cart = user ? dbCart : guestCart;
   const wishlist = user ? dbWishlist : guestWishlist;
@@ -317,12 +329,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (err) => console.error('Settings listener error:', err)
     );
 
+    const unsubBlogs = onSnapshot(
+      query(collection(db, 'blogs'), where('status', '==', 'published')),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<BlogPost, 'id'>) }))
+          .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''));
+        setDbPublishedBlogs(list);
+      },
+      (err) => console.error('Blogs listener error:', err)
+    );
+
     return () => {
       unsubProducts();
       unsubCategories();
       unsubCoupons();
       unsubReviews();
       unsubSettings();
+      unsubBlogs();
     };
   }, []);
 
@@ -616,11 +640,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (err) => handleFirestoreError(err, OperationType.LIST, 'reviews')
     );
 
+    const unsubAllBlogs = onSnapshot(
+      collection(db, 'blogs'),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<BlogPost, 'id'>) }))
+          .sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || ''));
+        setAllBlogs(list);
+      },
+      (err) => handleFirestoreError(err, OperationType.LIST, 'blogs')
+    );
+
     return () => {
       unsubAllOrders();
       unsubAllTickets();
       unsubAllUsers();
       unsubAllReviews();
+      unsubAllBlogs();
     };
   }, [authReady, isAdmin]);
 
@@ -1430,6 +1466,123 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [isAdmin, notify]
   );
 
+  const adminSaveBlog: StoreContextValue['adminSaveBlog'] = useCallback(
+    async (blog) => {
+      if (!isAdmin) throw new Error('Administrator access required.');
+      const blogId = blog.id || `blog_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const ref = doc(db, 'blogs', blogId);
+      const safeSlug = slugifyBlog(blog.slug || blog.title) || `post-${Date.now()}`;
+      const cleanContent = (blog.content || '').trim().slice(0, 30000);
+      const galleryImages = (blog.galleryImages || [])
+        .map((u) => u.trim().slice(0, 500))
+        .filter(Boolean)
+        .slice(0, 6);
+      const galleryImageAlts = (blog.galleryImageAlts || [])
+        .map((a) => a.trim().slice(0, 240))
+        .slice(0, galleryImages.length);
+      const publishedAt =
+        blog.status === 'published'
+          ? blog.publishedAt || new Date().toISOString()
+          : (blog.publishedAt || '').slice(0, 40);
+
+      const payload = {
+        title: blog.title.trim().slice(0, 180),
+        slug: safeSlug,
+        excerpt: blog.excerpt.trim().slice(0, 400),
+        content: cleanContent,
+        featuredImage: (blog.featuredImage || '/assets/blog/blog_embroidery_craft.jpg').trim().slice(0, 500),
+        featuredImageAlt: (blog.featuredImageAlt || blog.title).trim().slice(0, 240),
+        galleryImages,
+        galleryImageAlts,
+        category: (blog.category || 'Ethnic Wear').trim().slice(0, 60),
+        tags: (blog.tags || []).map((t) => t.trim().slice(0, 50)).filter(Boolean).slice(0, 10),
+        seoTitle: (blog.seoTitle || blog.title).trim().slice(0, 120),
+        seoDescription: (blog.seoDescription || blog.excerpt).trim().slice(0, 300),
+        focusKeyword: (blog.focusKeyword || blog.title).trim().slice(0, 120),
+        secondaryKeywords: (blog.secondaryKeywords || [])
+          .map((k) => k.trim().slice(0, 80))
+          .filter(Boolean)
+          .slice(0, 10),
+        faqs: (blog.faqs || [])
+          .filter((f) => f.question.trim() && f.answer.trim())
+          .map((f) => ({
+            question: f.question.trim().slice(0, 260),
+            answer: f.answer.trim().slice(0, 1000),
+          }))
+          .slice(0, 12),
+        relatedProductIds: (blog.relatedProductIds || []).slice(0, 8),
+        author: (blog.author || 'StylesIndia').trim().slice(0, 80),
+        readingTimeMinutes: Math.max(
+          1,
+          Math.min(60, Number(blog.readingTimeMinutes) || estimateReadingTime(cleanContent))
+        ),
+        isFeatured: Boolean(blog.isFeatured),
+        status: blog.status,
+        publishedAt,
+      };
+
+      try {
+        const existingSnap = await getDoc(ref);
+        if (existingSnap.exists()) {
+          await updateDoc(ref, {
+            ...payload,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          await setDoc(ref, {
+            ...payload,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        notify(
+          blog.status === 'published'
+            ? 'Blog post published and live on the journal.'
+            : 'Blog draft saved.',
+          'success'
+        );
+        return { id: blogId, ...payload };
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `blogs/${blogId}`);
+      }
+    },
+    [isAdmin, notify]
+  );
+
+  const adminDeleteBlog = useCallback(
+    async (blogId: string) => {
+      if (!isAdmin) return;
+      try {
+        await deleteDoc(doc(db, 'blogs', blogId));
+        notify('Blog post deleted.', 'info');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `blogs/${blogId}`);
+      }
+    },
+    [isAdmin, notify]
+  );
+
+  const adminSeedBlogs = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      for (const b of SEED_BLOGS) {
+        const ref = doc(db, 'blogs', b.id);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          const { id: _id, ...rest } = b;
+          await setDoc(ref, {
+            ...rest,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+      notify('Starter editorial journal articles published to database.', 'success');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, 'blogs');
+    }
+  }, [isAdmin, notify]);
+
   const value = useMemo<StoreContextValue>(
     () => ({
       user,
@@ -1455,6 +1608,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       allTickets,
       allUsers,
       allReviews,
+      blogs,
+      allBlogs,
+      blogsSyncedToDb,
       addToCart,
       updateCartQuantity,
       removeFromCart,
@@ -1483,6 +1639,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminDeleteCoupon,
       adminModerateReview,
       adminSaveSiteSettings,
+      adminSaveBlog,
+      adminDeleteBlog,
+      adminSeedBlogs,
       cartDrawerOpen,
       setCartDrawerOpen,
       supportOpen,
@@ -1517,6 +1676,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       allTickets,
       allUsers,
       allReviews,
+      blogs,
+      allBlogs,
+      blogsSyncedToDb,
       addToCart,
       updateCartQuantity,
       removeFromCart,
@@ -1545,6 +1707,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminDeleteCoupon,
       adminModerateReview,
       adminSaveSiteSettings,
+      adminSaveBlog,
+      adminDeleteBlog,
+      adminSeedBlogs,
       cartDrawerOpen,
       supportOpen,
       chatOpen,

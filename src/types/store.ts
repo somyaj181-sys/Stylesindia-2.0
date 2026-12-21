@@ -242,3 +242,47 @@ export interface RecommendationItem {
   reason: string;
   isComplementary: boolean;
 }
+
+export type BlogStatus = 'draft' | 'published';
+
+export type BlogCategory =
+  | "Women's Fashion"
+  | 'Ethnic Wear'
+  | 'Unstitched Suits'
+  | 'Kids Fashion'
+  | 'Fashion Trends'
+  | 'Styling Tips'
+  | 'Fashion Guides';
+
+export interface BlogFaq {
+  question: string;
+  answer: string;
+}
+
+export interface BlogPost {
+  id: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  featuredImage: string;
+  featuredImageAlt?: string;
+  galleryImages?: string[];
+  galleryImageAlts?: string[];
+  category: BlogCategory | string;
+  tags?: string[];
+  seoTitle: string;
+  seoDescription: string;
+  focusKeyword: string;
+  secondaryKeywords?: string[];
+  faqs?: BlogFaq[];
+  relatedProductIds?: string[];
+  author: string;
+  readingTimeMinutes: number;
+  isFeatured: boolean;
+  status: BlogStatus;
+  publishedAt?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+

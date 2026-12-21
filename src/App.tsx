@@ -13,6 +13,7 @@ import { StyleProfilePage } from './pages/StyleProfilePage';
 import { CartPage, CheckoutPage, OrderConfirmationPage } from './pages/CartCheckoutPages';
 import { AccountPage, OrdersPage, TrackOrderPage, WishlistPage } from './pages/AccountOrdersPages';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { BlogDetailPage, BlogHomePage } from './pages/BlogPages';
 import {
   AboutUsPage,
   ContactUsPage,
@@ -107,8 +108,12 @@ function StylesIndiaShell() {
       '/return-refund-policy': 'Return & Refund Policy — StylesIndia',
       '/shipping-policy': 'Shipping Policy — StylesIndia',
       '/cookie-policy': 'Cookie Policy — StylesIndia',
+      '/blog': 'The StylesIndia Journal — Ethnic Fashion Trends & Guides',
       '/admin': 'Admin Dashboard — StylesIndia',
     };
+    if (route.path.startsWith('/blog/')) {
+      return;
+    }
     document.title =
       titleMap[route.path] ||
       (route.path.startsWith('/product/')
@@ -173,8 +178,27 @@ function StylesIndiaShell() {
     if (path === '/return-refund-policy') return <PolicyPage slug="returns" />;
     if (path === '/shipping-policy') return <PolicyPage slug="shipping" />;
     if (path === '/cookie-policy') return <PolicyPage slug="cookies" />;
+    if (path === '/blog') {
+      return (
+        <BlogHomePage
+          initialQuery={params.get('q') || ''}
+          initialCategory={params.get('category') || ''}
+          onNavigate={navigate}
+        />
+      );
+    }
+    if (path.startsWith('/blog/')) {
+      const slug = decodeURIComponent(path.replace('/blog/', ''));
+      return <BlogDetailPage slug={slug} onNavigate={navigate} />;
+    }
     if (path === '/admin') {
-      return <AdminDashboardPage onNavigate={navigate} initialTab={params.get('tab') || undefined} />;
+      return (
+        <AdminDashboardPage
+          onNavigate={navigate}
+          initialTab={params.get('tab') || undefined}
+          initialEditId={params.get('edit') || undefined}
+        />
+      );
     }
 
     return <HomePage onNavigate={navigate} />;

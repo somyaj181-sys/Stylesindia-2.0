@@ -183,6 +183,18 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
 
             <button
               type="button"
+              onClick={() => navGo('/blog')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b transition-colors ${
+                currentPath.startsWith('/blog')
+                  ? 'text-[#2C1E18] font-medium border-[#7A2331]'
+                  : 'border-transparent hover:text-[#2C1E18] hover:border-[#B89352]'
+              }`}
+            >
+              Blog
+            </button>
+
+            <button
+              type="button"
               onClick={() => navGo('/about')}
               className={`whitespace-nowrap shrink-0 py-1 border-b transition-colors ${
                 currentPath === '/about'
@@ -310,6 +322,7 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
                 { label: "Kids' Collection (Jodhpuri Suits)", path: '/kids' },
                 { label: 'New Arrivals', path: '/new-arrivals' },
                 { label: 'My Style Profile & Quiz', path: '/style-profile' },
+                { label: 'Blog & Styling Journal', path: '/blog' },
                 { label: 'Track Order', path: '/track-order' },
                 { label: 'My Orders', path: '/orders' },
                 { label: 'About Us', path: '/about' },
