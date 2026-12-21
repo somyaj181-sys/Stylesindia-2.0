@@ -211,7 +211,7 @@ function detectImageExtension(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
 }
 
 function getGeminiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
   }
@@ -226,7 +226,11 @@ function getGeminiClient(): GoogleGenAI {
 }
 
 app.get('/api/health', (_req: Request, res: Response) => {
-  res.json({ status: 'ok', service: 'StylesIndia' });
+  res.json({
+    status: 'ok',
+    service: 'StylesIndia',
+    assistantConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+  });
 });
 
 interface IncomingChatMessage {
