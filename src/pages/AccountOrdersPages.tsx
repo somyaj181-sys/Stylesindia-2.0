@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Check, ExternalLink, Heart, LogOut, MapPin, Package, Search, ShoppingBag, Trash2, Truck, XCircle } from 'lucide-react';
+import { Check, ExternalLink, Heart, LogOut, MapPin, Package, RotateCcw, Search, ShoppingBag, Trash2, Truck, XCircle } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { Order, OrderStatus } from '../types/store';
+import { Order, OrderStatus, SupportTicket } from '../types/store';
 import { formatINR } from '../utils/recommendations';
 import { SmartImage } from '../components/SmartImage';
 
@@ -195,6 +195,294 @@ function CancelOrderAction({
   );
 }
 
+const RETURN_CATEGORY = 'Returns, Exchanges & Refunds';
+
+const RETURN_REASONS = [
+  'Want a different size or color',
+  'Want to exchange for another product',
+  'Received wrong or damaged item',
+  'Fabric or quality not as expected',
+  'Changed my mind',
+  'Other reason',
+];
+
+function ReturnOrRefundAction({
+  order,
+  existingTicket,
+  customerFallback,
+  onSubmitTicket,
+}: {
+  order: Order;
+  existingTicket?: SupportTicket;
+  customerFallback: { name: string; email: string; phone?: string };
+  onSubmitTicket: ReturnType<typeof useStore>['submitSupportTicket'];
+}) {
+  const [open, setOpen] = useState(false);
+  const [requestType, setRequestType] = useState<'Exchange' | 'Return & Refund'>('Exchange');
+  const [selectedIndices, setSelectedIndices] = useState<number[]>(() =>
+    order.items.map((_, idx) => idx)
+  );
+  const [reason, setReason] = useState(RETURN_REASONS[0]);
+  const [replacementNote, setReplacementNote] = useState('');
+  const [refundMethod, setRefundMethod] = useState(
+    order.paymentMethod === 'COD'
+      ? 'UPI / Bank Transfer'
+      : 'Original payment method (Razorpay / Bank)'
+  );
+  const [details, setDetails] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  if (existingTicket) {
+    return (
+      <div className="w-full bg-[#FAF7F2] border border-[#D9B87A] p-4 text-xs space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-medium text-[#7A2331] inline-flex items-center gap-1.5">
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>
+              {existingTicket.subject.includes('Exchange')
+                ? 'Exchange Request'
+                : 'Return / Refund Request'}{' '}
+              ({existingTicket.ticketNumber})
+            </span>
+          </span>
+          <span className="px-2 py-0.5 border border-[#B89352]/40 bg-white text-[#2C1E18] font-medium">
+            {existingTicket.status}
+          </span>
+        </div>
+        <p className="text-[#4A3B32] whitespace-pre-line leading-relaxed">
+          {existingTicket.message}
+        </p>
+        {existingTicket.adminReply && (
+          <div className="mt-2 pt-2 border-t border-[#E6DCCE] text-[#2C1E18]">
+            <strong className="text-[#7A2331]">StylesIndia Care Reply:</strong>{' '}
+            {existingTicket.adminReply}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const canRequest =
+    order.status === 'Processing' ||
+    order.status === 'Shipped' ||
+    order.status === 'Out for Delivery' ||
+    order.status === 'Delivered';
+
+  if (!canRequest) return null;
+
+  const toggleItem = (idx: number) => {
+    setSelectedIndices((prev) =>
+      prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+    );
+  };
+
+  const handleSubmit = async () => {
+    if (selectedIndices.length === 0) {
+      setErrorMsg('Please select at least one item to exchange or return.');
+      return;
+    }
+    setErrorMsg('');
+    setSubmitting(true);
+    try {
+      const chosenItems = selectedIndices
+        .map((idx) => order.items[idx])
+        .filter(Boolean)
+        .map((item) => `- ${item.title} (${item.color}, ${item.sizeOrCut}, Qty ${item.quantity})`)
+        .join('\n');
+
+      const lines = [
+        `Request Type: ${requestType === 'Exchange' ? 'Exchange / Change Product' : 'Return & Refund'}`,
+        `Order Number: #${order.orderNumber}`,
+        `Reason: ${reason}`,
+        requestType === 'Exchange'
+          ? `Preferred Replacement: ${replacementNote.trim() || 'To be confirmed with support team'}`
+          : `Preferred Refund Method: ${refundMethod}`,
+        `Selected Item(s):\n${chosenItems}`,
+        details.trim() ? `Customer Notes: ${details.trim()}` : '',
+      ].filter(Boolean);
+
+      await onSubmitTicket({
+        customerName: (order.shippingAddress.fullName || order.customerName || customerFallback.name || 'Customer').slice(0, 120),
+        email: (order.customerEmail || customerFallback.email || '').slice(0, 160),
+        phone: (order.shippingAddress.phone || order.customerPhone || customerFallback.phone || '').slice(0, 32),
+        category: RETURN_CATEGORY,
+        orderId: order.orderNumber.slice(0, 64),
+        subject: `${requestType} Request — Order #${order.orderNumber}`.slice(0, 160),
+        message: lines.join('\n').slice(0, 3000),
+      });
+
+      setOpen(false);
+      setDetails('');
+      setReplacementNote('');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="px-3.5 py-2 border border-[#B89352] bg-white text-xs font-medium text-[#2C1E18] hover:border-[#7A2331] hover:text-[#7A2331] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+      >
+        <RotateCcw className="w-3.5 h-3.5 text-[#7A2331]" />
+        <span>Return / Exchange / Refund</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="w-full bg-[#FAF7F2] border border-[#D9B87A] p-4 sm:p-5 space-y-4 text-xs">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="font-medium text-[#2C1E18] text-sm">
+            Return, Exchange or Refund — Order #{order.orderNumber}
+          </p>
+          <p className="text-[#6B584C] mt-0.5">
+            Unused, unwashed, and unstitched items with original tags intact are eligible within 7 days of delivery.
+          </p>
+        </div>
+      </div>
+
+      {/* Request Type Toggle */}
+      <div className="flex flex-wrap gap-2">
+        {(['Exchange', 'Return & Refund'] as const).map((type) => (
+          <button
+            key={type}
+            type="button"
+            onClick={() => setRequestType(type)}
+            className={`px-3.5 py-2 border text-xs font-medium transition-colors ${
+              requestType === type
+                ? 'bg-[#7A2331] text-white border-[#7A2331]'
+                : 'bg-white text-[#2C1E18] border-[#E6DCCE] hover:border-[#7A2331]'
+            }`}
+          >
+            {type === 'Exchange' ? 'Exchange / Change Product' : 'Return & Refund'}
+          </button>
+        ))}
+      </div>
+
+      {/* Item Selection */}
+      <div className="space-y-2">
+        <p className="font-medium text-[#2C1E18]">Select item(s):</p>
+        <div className="space-y-1.5">
+          {order.items.map((item, idx) => (
+            <label
+              key={`${item.productId}-${idx}`}
+              className="flex items-center gap-2.5 bg-white border border-[#E6DCCE] px-3 py-2 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                checked={selectedIndices.includes(idx)}
+                onChange={() => toggleItem(idx)}
+                className="accent-[#7A2331]"
+              />
+              <span className="text-[#2C1E18]">
+                {item.title} <span className="text-[#6B584C]">({item.color} · {item.sizeOrCut} · Qty {item.quantity})</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block font-medium text-[#2C1E18] mb-1">Reason</label>
+          <select
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            className="w-full bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+          >
+            {RETURN_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {requestType === 'Exchange' ? (
+          <div>
+            <label className="block font-medium text-[#2C1E18] mb-1">
+              Preferred Replacement (Size, Color or Product)
+            </label>
+            <input
+              type="text"
+              maxLength={200}
+              placeholder="e.g. Same suit in Maroon, or Size 8–9 Years"
+              value={replacementNote}
+              onChange={(e) => setReplacementNote(e.target.value)}
+              className="w-full bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+            />
+          </div>
+        ) : (
+          <div>
+            <label className="block font-medium text-[#2C1E18] mb-1">Preferred Refund Method</label>
+            <select
+              value={refundMethod}
+              onChange={(e) => setRefundMethod(e.target.value)}
+              className="w-full bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+            >
+              {order.paymentMethod === 'COD' ? (
+                <>
+                  <option value="UPI / Bank Transfer">UPI / Bank Transfer</option>
+                  <option value="Store Credit / Exchange Coupon">Store Credit / Exchange Coupon</option>
+                </>
+              ) : (
+                <>
+                  <option value="Original payment method (Razorpay / Bank)">
+                    Original payment method (Razorpay / Bank)
+                  </option>
+                  <option value="Store Credit / Exchange Coupon">Store Credit / Exchange Coupon</option>
+                </>
+              )}
+            </select>
+          </div>
+        )}
+      </div>
+
+      <div>
+        <label className="block font-medium text-[#2C1E18] mb-1">Additional Details (Optional)</label>
+        <textarea
+          rows={2}
+          maxLength={400}
+          placeholder="Share any details to help our team process your exchange or refund quickly..."
+          value={details}
+          onChange={(e) => setDetails(e.target.value)}
+          className="w-full bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+        />
+      </div>
+
+      {errorMsg && <p className="text-[#7A2331] font-medium">{errorMsg}</p>}
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => void handleSubmit()}
+          className="px-4 py-2 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924] disabled:opacity-60"
+        >
+          {submitting
+            ? 'Submitting...'
+            : requestType === 'Exchange'
+              ? 'Submit Exchange Request'
+              : 'Submit Return & Refund Request'}
+        </button>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={() => setOpen(false)}
+          className="px-4 py-2 border border-[#E6DCCE] bg-white text-xs text-[#6B584C] hover:text-[#2C1E18]"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export const AccountPage: React.FC<NavProps> = ({ onNavigate }) => {
   const {
     user,
@@ -209,6 +497,7 @@ export const AccountPage: React.FC<NavProps> = ({ onNavigate }) => {
     saveAddress,
     deleteAddress,
     cancelOrder,
+    submitSupportTicket,
     deleteMyAccountData,
   } = useStore();
 
@@ -405,11 +694,31 @@ export const AccountPage: React.FC<NavProps> = ({ onNavigate }) => {
                   </div>
                 </div>
                 <OrderTimeline order={ord} />
-                {(ord.status === 'Order Placed' || ord.status === 'Confirmed') && (
-                  <div className="flex flex-wrap justify-end pt-1">
-                    <CancelOrderAction order={ord} onCancel={cancelOrder} />
-                  </div>
-                )}
+                {(() => {
+                  const returnTicket = supportTickets.find(
+                    (t) => t.orderId === ord.orderNumber && t.category === RETURN_CATEGORY
+                  );
+                  const canCancel = ord.status === 'Order Placed' || ord.status === 'Confirmed';
+                  const canReturn =
+                    Boolean(returnTicket) ||
+                    ['Processing', 'Shipped', 'Out for Delivery', 'Delivered'].includes(ord.status);
+                  if (!canCancel && !canReturn) return null;
+                  return (
+                    <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+                      <CancelOrderAction order={ord} onCancel={cancelOrder} />
+                      <ReturnOrRefundAction
+                        order={ord}
+                        existingTicket={returnTicket}
+                        customerFallback={{
+                          name: styleProfile?.fullName || user.displayName || 'Customer',
+                          email: styleProfile?.email || user.email || '',
+                          phone: styleProfile?.phone || '',
+                        }}
+                        onSubmitTicket={submitSupportTicket}
+                      />
+                    </div>
+                  );
+                })()}
               </div>
             ))
           )}
@@ -563,7 +872,7 @@ export const AccountPage: React.FC<NavProps> = ({ onNavigate }) => {
                   <span className="font-medium text-[#2C1E18]">{t.status}</span>
                 </div>
                 <h3 className="font-serif text-xl text-[#2C1E18]">{t.subject}</h3>
-                <p className="text-sm text-[#6B584C]">{t.message}</p>
+                <p className="text-sm text-[#6B584C] whitespace-pre-line">{t.message}</p>
                 {t.adminReply && (
                   <div className="mt-3 p-4 bg-[#FAF7F2] border border-[#E6DCCE] text-xs text-[#2C1E18]">
                     <p className="font-medium text-[#7A2331] mb-1">StylesIndia Care Response:</p>
@@ -623,7 +932,7 @@ export const AccountPage: React.FC<NavProps> = ({ onNavigate }) => {
 };
 
 export const OrdersPage: React.FC<NavProps> = ({ onNavigate }) => {
-  const { user, orders, signInWithGoogle, cancelOrder } = useStore();
+  const { user, styleProfile, orders, supportTickets, signInWithGoogle, cancelOrder, submitSupportTicket } = useStore();
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -702,11 +1011,31 @@ export const OrdersPage: React.FC<NavProps> = ({ onNavigate }) => {
               </div>
 
               <OrderTimeline order={ord} />
-              {(ord.status === 'Order Placed' || ord.status === 'Confirmed') && (
-                <div className="flex flex-wrap justify-end pt-1">
-                  <CancelOrderAction order={ord} onCancel={cancelOrder} />
-                </div>
-              )}
+              {(() => {
+                const returnTicket = supportTickets.find(
+                  (t) => t.orderId === ord.orderNumber && t.category === RETURN_CATEGORY
+                );
+                const canCancel = ord.status === 'Order Placed' || ord.status === 'Confirmed';
+                const canReturn =
+                  Boolean(returnTicket) ||
+                  ['Processing', 'Shipped', 'Out for Delivery', 'Delivered'].includes(ord.status);
+                if (!canCancel && !canReturn) return null;
+                return (
+                  <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+                    <CancelOrderAction order={ord} onCancel={cancelOrder} />
+                    <ReturnOrRefundAction
+                      order={ord}
+                      existingTicket={returnTicket}
+                      customerFallback={{
+                        name: styleProfile?.fullName || user.displayName || 'Customer',
+                        email: styleProfile?.email || user.email || '',
+                        phone: styleProfile?.phone || '',
+                      }}
+                      onSubmitTicket={submitSupportTicket}
+                    />
+                  </div>
+                );
+              })()}
             </article>
           ))}
         </div>
@@ -718,7 +1047,7 @@ export const OrdersPage: React.FC<NavProps> = ({ onNavigate }) => {
 export const TrackOrderPage: React.FC<NavProps & { initialOrderNum?: string }> = ({
   initialOrderNum = '',
 }) => {
-  const { user, orders, signInWithGoogle, cancelOrder } = useStore();
+  const { user, styleProfile, orders, supportTickets, signInWithGoogle, cancelOrder, submitSupportTicket } = useStore();
   const [queryNum, setQueryNum] = useState(initialOrderNum);
 
   const matchedOrder = useMemo(() => {
@@ -783,11 +1112,31 @@ export const TrackOrderPage: React.FC<NavProps & { initialOrderNum?: string }> =
                 </div>
               </div>
               <OrderTimeline order={matchedOrder} />
-              {(matchedOrder.status === 'Order Placed' || matchedOrder.status === 'Confirmed') && (
-                <div className="flex flex-wrap justify-end pt-1">
-                  <CancelOrderAction order={matchedOrder} onCancel={cancelOrder} />
-                </div>
-              )}
+              {(() => {
+                const returnTicket = supportTickets.find(
+                  (t) => t.orderId === matchedOrder.orderNumber && t.category === RETURN_CATEGORY
+                );
+                const canCancel = matchedOrder.status === 'Order Placed' || matchedOrder.status === 'Confirmed';
+                const canReturn =
+                  Boolean(returnTicket) ||
+                  ['Processing', 'Shipped', 'Out for Delivery', 'Delivered'].includes(matchedOrder.status);
+                if (!canCancel && !canReturn) return null;
+                return (
+                  <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+                    <CancelOrderAction order={matchedOrder} onCancel={cancelOrder} />
+                    <ReturnOrRefundAction
+                      order={matchedOrder}
+                      existingTicket={returnTicket}
+                      customerFallback={{
+                        name: styleProfile?.fullName || user.displayName || 'Customer',
+                        email: styleProfile?.email || user.email || '',
+                        phone: styleProfile?.phone || '',
+                      }}
+                      onSubmitTicket={submitSupportTicket}
+                    />
+                  </div>
+                );
+              })()}
             </div>
           ) : (
             <div className="bg-[#FBF9F5] border border-[#E6DCCE] p-8 text-sm text-[#6B584C]">

@@ -1175,6 +1175,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               onUpdateStatus={adminUpdateOrderStatus}
               onUpdateShipment={adminUpdateOrderShipment}
               notify={notify}
+              supportTickets={allTickets}
+              onOpenTickets={() => setActiveTab('tickets')}
             />
           )}
 
@@ -1234,7 +1236,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </span>
                     </div>
                     <h3 className="font-serif text-xl text-[#2C1E18]">{t.subject}</h3>
-                    <p className="text-sm text-[#6B584C]">{t.message}</p>
+                    <p className="text-sm text-[#6B584C] whitespace-pre-line">{t.message}</p>
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2">
                       <select
                         value={t.status}

@@ -10,9 +10,10 @@ import {
   Mail,
   Truck,
   Package,
+  RotateCcw,
   XCircle,
 } from 'lucide-react';
-import { Order, OrderStatus } from '../types/store';
+import { Order, OrderStatus, SupportTicket } from '../types/store';
 import { formatINR } from '../utils/recommendations';
 import { SmartImage } from './SmartImage';
 import { apiUrl } from '../lib/api';
@@ -62,6 +63,8 @@ interface AdminOrdersTabProps {
     }
   ) => Promise<void>;
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
+  supportTickets?: SupportTicket[];
+  onOpenTickets?: () => void;
 }
 
 function formatOrderTimestamp(ts: unknown): string {
@@ -97,6 +100,8 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
   onUpdateStatus,
   onUpdateShipment,
   notify,
+  supportTickets = [],
+  onOpenTickets,
 }) => {
   const [shiprocketStatus, setShiprocketStatus] = useState<{
     checked: boolean;
@@ -394,6 +399,44 @@ export const AdminOrdersTab: React.FC<AdminOrdersTabProps> = ({
                   <p className="text-xl font-semibold text-[#2C1E18]">{formatINR(ord.totalAmount)}</p>
                 </div>
               </div>
+
+              {(() => {
+                const returnReq = supportTickets.find(
+                  (t) =>
+                    t.orderId === ord.orderNumber &&
+                    t.category === 'Returns, Exchanges & Refunds'
+                );
+                if (!returnReq) return null;
+                return (
+                  <div className="bg-[#FFF9ED] border border-[#D9B87A] p-4 text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-medium text-[#7A2331] inline-flex items-center gap-1.5">
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>
+                          Customer {returnReq.subject} ({returnReq.ticketNumber})
+                        </span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 border border-[#B89352]/40 bg-white text-[#2C1E18] font-medium">
+                          {returnReq.status}
+                        </span>
+                        {onOpenTickets && (
+                          <button
+                            type="button"
+                            onClick={onOpenTickets}
+                            className="text-[#7A2331] font-medium underline hover:text-[#5F1924]"
+                          >
+                            Manage in Support →
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-[#4A3B32] whitespace-pre-line leading-relaxed">
+                      {returnReq.message}
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* Customer, Shipping Address & Order Instructions */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
