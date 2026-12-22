@@ -153,10 +153,13 @@ function getGeminiClient() {
   });
 }
 app.get("/api/health", (_req, res) => {
+  const aiReady = Boolean(process.env.GEMINI_API_KEY?.trim());
   res.json({
     status: "ok",
     service: "StylesIndia",
-    assistantConfigured: Boolean(process.env.GEMINI_API_KEY?.trim())
+    assistantConfigured: aiReady,
+    blogApiEnabled: true,
+    routes: ["/api/chat", "/api/blog/generate", "/api/blog/regenerate-title"]
   });
 });
 function getHttpStatusFromError(err) {
@@ -1027,8 +1030,12 @@ ${urls.map(
   res.setHeader("Cache-Control", "public, max-age=300");
   return res.send(xml);
 });
-app.all("/api/*", (_req, res) => {
-  res.status(404).json({ error: "API endpoint not found." });
+app.all("/api/*", (req, res) => {
+  res.status(404).json({
+    error: `API endpoint not found (${req.method} ${req.path}). Please ensure the latest server.js build is deployed and restarted.`,
+    method: req.method,
+    path: req.path
+  });
 });
 async function startServer() {
   const PORT = Number(process.env.PORT) || 3e3;

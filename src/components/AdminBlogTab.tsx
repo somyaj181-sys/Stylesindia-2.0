@@ -289,6 +289,12 @@ export const AdminBlogTab: React.FC<AdminBlogTabProps> = ({ onNavigate, initialE
         error?: string;
       };
       if (!resp.ok) {
+        if (resp.status === 404) {
+          throw new Error(
+            data.error ||
+              'Blog API endpoint not found on the live server. Please rebuild (npm run build) and restart the Node.js app (server.js) on your hosting server.'
+          );
+        }
         throw new Error(data.error || 'Could not generate blog article. Please try again.');
       }
 

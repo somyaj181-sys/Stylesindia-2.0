@@ -226,10 +226,13 @@ function getGeminiClient(): GoogleGenAI {
 }
 
 app.get('/api/health', (_req: Request, res: Response) => {
+  const aiReady = Boolean(process.env.GEMINI_API_KEY?.trim());
   res.json({
     status: 'ok',
     service: 'StylesIndia',
-    assistantConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+    assistantConfigured: aiReady,
+    blogApiEnabled: true,
+    routes: ['/api/chat', '/api/blog/generate', '/api/blog/regenerate-title'],
   });
 });
 
@@ -1464,8 +1467,12 @@ ${urls
 });
 
 // Return JSON 404 for unknown API endpoints instead of SPA HTML
-app.all('/api/*', (_req: Request, res: Response) => {
-  res.status(404).json({ error: 'API endpoint not found.' });
+app.all('/api/*', (req: Request, res: Response) => {
+  res.status(404).json({
+    error: `API endpoint not found (${req.method} ${req.path}). Please ensure the latest server.js build is deployed and restarted.`,
+    method: req.method,
+    path: req.path,
+  });
 });
 
 async function startServer() {

@@ -2,10 +2,10 @@
   RewriteEngine On
   RewriteBase /
 
-  # Enforce HTTPS behind Hostinger / Cloudflare proxy
+  # Enforce HTTPS behind Hostinger / Cloudflare proxy (308 preserves POST method and body)
   RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
-  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=308]
 
   # Do not rewrite API calls, uploaded media, or existing static files/directories
   RewriteRule ^api/ - [L]

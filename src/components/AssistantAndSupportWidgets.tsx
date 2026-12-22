@@ -315,6 +315,9 @@ export const AssistantAndSupportWidgets: React.FC = () => {
       const isOkReply = Boolean(res.ok && data.reply);
       const replyText = isOkReply
         ? data.reply!
+        : res.status === 404
+        ? data.error ||
+          'The StylesIndia Assistant endpoint (/api/chat) was not found on this server. Please rebuild and restart the Node.js server (server.js).'
         : data.error ||
           'I had trouble reaching our concierge service right now. Would you like to raise a support ticket instead?';
 
