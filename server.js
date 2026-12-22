@@ -15,6 +15,12 @@ if (fs.existsSync(localEnvPath)) {
 }
 var app = express();
 app.set("trust proxy", 1);
+app.use((req, _res, next) => {
+  if (/^\/api\/api(\/|\?|$)/i.test(req.url)) {
+    req.url = req.url.replace(/^\/api\/api/i, "/api");
+  }
+  next();
+});
 app.use((req, res, next) => {
   if (req.path === "/api/uploads/product-image") {
     return next();

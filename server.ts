@@ -20,6 +20,15 @@ const app = express();
 
 // Trust Hostinger / Nginx / LiteSpeed reverse proxy headers
 app.set('trust proxy', 1);
+
+// Normalize accidental duplicate "/api/api/..." prefix (e.g. when VITE_API_BASE_URL ends with "/api")
+app.use((req: Request, _res: Response, next: NextFunction) => {
+  if (/^\/api\/api(\/|\?|$)/i.test(req.url)) {
+    req.url = req.url.replace(/^\/api\/api/i, '/api');
+  }
+  next();
+});
+
 app.use((req: Request, res: Response, next: NextFunction) => {
   if (req.path === '/api/uploads/product-image') {
     return next();
