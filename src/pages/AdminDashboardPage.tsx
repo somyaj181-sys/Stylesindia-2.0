@@ -182,6 +182,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   });
   const [settingsDraft, setSettingsDraft] = useState<SiteSettings>(siteSettings);
   const [ticketReplies, setTicketReplies] = useState<Record<string, string>>({});
+  const [ticketFilter, setTicketFilter] = useState<'all' | 'wholesale' | 'general'>('all');
 
   React.useEffect(() => {
     setSettingsDraft(siteSettings);
@@ -1224,72 +1225,127 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )}
 
           {/* 6. SUPPORT TICKET MANAGEMENT */}
-          {activeTab === 'tickets' && (
-            <div className="space-y-4">
-              <h2 className="font-serif text-2xl text-[#2C1E18]">Customer Support Tickets</h2>
-              {allTickets.length === 0 ? (
-                <p className="text-sm text-[#6B584C] bg-[#FBF9F5] border border-[#E6DCCE] p-6">
-                  No support queries logged yet.
-                </p>
-              ) : (
-                allTickets.map((t) => (
-                  <div key={t.id} className="bg-[#FBF9F5] border border-[#E6DCCE] p-6 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-mono font-medium text-[#7A2331]">
-                        {t.ticketNumber} · {t.category}
-                      </span>
-                      <span className="text-[#6B584C]">
-                        {t.customerName} ({t.email}) {t.orderId ? `· Order ${t.orderId}` : ''}
-                      </span>
-                    </div>
-                    <h3 className="font-serif text-xl text-[#2C1E18]">{t.subject}</h3>
-                    <p className="text-sm text-[#6B584C] whitespace-pre-line">{t.message}</p>
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2">
-                      <select
-                        value={t.status}
-                        onChange={(e) =>
-                          void adminUpdateTicket(
-                            t.id,
-                            e.target.value as SupportTicketStatus,
-                            ticketReplies[t.id] ?? t.adminReply ?? ''
-                          )
-                        }
-                        className="sm:col-span-3 bg-white border border-[#E6DCCE] px-3 py-2 text-xs"
-                      >
-                        {TICKET_STATUSES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="text"
-                        placeholder="Write support response to customer..."
-                        value={ticketReplies[t.id] ?? t.adminReply ?? ''}
-                        onChange={(e) =>
-                          setTicketReplies((prev) => ({ ...prev, [t.id]: e.target.value }))
-                        }
-                        className="sm:col-span-7 bg-white border border-[#E6DCCE] px-3 py-2 text-xs"
-                      />
+          {activeTab === 'tickets' && (() => {
+            const wholesaleCount = allTickets.filter((t) =>
+              t.category.toLowerCase().includes('wholesale')
+            ).length;
+            const visibleTickets = allTickets.filter((t) => {
+              const isWholesale = t.category.toLowerCase().includes('wholesale');
+              if (ticketFilter === 'wholesale') return isWholesale;
+              if (ticketFilter === 'general') return !isWholesale;
+              return true;
+            });
+            return (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="font-serif text-2xl text-[#2C1E18]">
+                    Support &amp; Wholesale Inquiries
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { key: 'all' as const, label: `All (${allTickets.length})` },
+                      { key: 'wholesale' as const, label: `Wholesale & Bulk (${wholesaleCount})` },
+                      { key: 'general' as const, label: `General (${allTickets.length - wholesaleCount})` },
+                    ].map((opt) => (
                       <button
+                        key={opt.key}
                         type="button"
-                        onClick={() =>
-                          void adminUpdateTicket(
-                            t.id,
-                            t.status,
-                            ticketReplies[t.id] ?? t.adminReply ?? ''
-                          )
-                        }
-                        className="sm:col-span-2 py-2 bg-[#7A2331] text-white text-xs font-medium"
+                        onClick={() => setTicketFilter(opt.key)}
+                        className={`px-3 py-1.5 text-xs font-medium border transition-colors ${
+                          ticketFilter === opt.key
+                            ? 'bg-[#7A2331] text-white border-[#7A2331]'
+                            : 'bg-[#FBF9F5] text-[#6B584C] border-[#E6DCCE] hover:border-[#7A2331]'
+                        }`}
                       >
-                        Send Reply
+                        {opt.label}
                       </button>
-                    </div>
+                    ))}
                   </div>
-                ))
-              )}
-            </div>
-          )}
+                </div>
+
+                {visibleTickets.length === 0 ? (
+                  <p className="text-sm text-[#6B584C] bg-[#FBF9F5] border border-[#E6DCCE] p-6">
+                    {ticketFilter === 'wholesale'
+                      ? 'No wholesale or bulk order inquiries logged yet.'
+                      : 'No support queries logged yet.'}
+                  </p>
+                ) : (
+                  visibleTickets.map((t) => {
+                    const isWholesale = t.category.toLowerCase().includes('wholesale');
+                    return (
+                      <div
+                        key={t.id}
+                        className={`border p-6 space-y-3 ${
+                          isWholesale
+                            ? 'bg-[#FAF7F2] border-[#B89352]'
+                            : 'bg-[#FBF9F5] border-[#E6DCCE]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <span className="font-mono font-medium text-[#7A2331] inline-flex flex-wrap items-center gap-2">
+                            <span>{t.ticketNumber} · {t.category}</span>
+                            {isWholesale && (
+                              <span className="px-2 py-0.5 bg-[#2C1E18] text-[#FAF7F2] font-sans text-[10px] tracking-[0.14em] uppercase">
+                                B2B Lead
+                              </span>
+                            )}
+                          </span>
+                          <span className="text-[#6B584C]">
+                            {t.customerName} ({t.email})
+                            {t.phone ? ` · ${t.phone}` : ''}
+                            {t.orderId ? ` · Order ${t.orderId}` : ''}
+                          </span>
+                        </div>
+                        <h3 className="font-serif text-xl text-[#2C1E18]">{t.subject}</h3>
+                        <p className="text-sm text-[#6B584C] whitespace-pre-line">{t.message}</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2">
+                          <select
+                            value={t.status}
+                            onChange={(e) =>
+                              void adminUpdateTicket(
+                                t.id,
+                                e.target.value as SupportTicketStatus,
+                                ticketReplies[t.id] ?? t.adminReply ?? ''
+                              )
+                            }
+                            className="sm:col-span-3 bg-white border border-[#E6DCCE] px-3 py-2 text-xs"
+                          >
+                            {TICKET_STATUSES.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                          <input
+                            type="text"
+                            placeholder="Write support response to customer..."
+                            value={ticketReplies[t.id] ?? t.adminReply ?? ''}
+                            onChange={(e) =>
+                              setTicketReplies((prev) => ({ ...prev, [t.id]: e.target.value }))
+                            }
+                            className="sm:col-span-7 bg-white border border-[#E6DCCE] px-3 py-2 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void adminUpdateTicket(
+                                t.id,
+                                t.status,
+                                ticketReplies[t.id] ?? t.adminReply ?? ''
+                              )
+                            }
+                            className="sm:col-span-2 py-2 bg-[#7A2331] text-white text-xs font-medium"
+                          >
+                            Send Reply
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            );
+          })()}
 
           {/* 7. COUPON MANAGEMENT */}
           {activeTab === 'coupons' && (

@@ -14,6 +14,7 @@ import { CartPage, CheckoutPage, OrderConfirmationPage } from './pages/CartCheck
 import { AccountPage, OrdersPage, TrackOrderPage, WishlistPage } from './pages/AccountOrdersPages';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { BlogDetailPage, BlogHomePage } from './pages/BlogPages';
+import { WholesalePage } from './pages/WholesalePage';
 import {
   AboutUsPage,
   ContactUsPage,
@@ -109,6 +110,7 @@ function StylesIndiaShell() {
       '/shipping-policy': 'Shipping Policy — StylesIndia',
       '/cookie-policy': 'Cookie Policy — StylesIndia',
       '/blog': 'The StylesIndia Journal — Ethnic Fashion Trends & Guides',
+      '/wholesale': 'Wholesale & Bulk Orders — StylesIndia B2B Partnerships',
       '/admin': 'Admin Dashboard — StylesIndia',
     };
     if (route.path.startsWith('/blog/')) {
@@ -191,6 +193,7 @@ function StylesIndiaShell() {
       const slug = decodeURIComponent(path.replace('/blog/', ''));
       return <BlogDetailPage slug={slug} onNavigate={navigate} />;
     }
+    if (path === '/wholesale') return <WholesalePage onNavigate={navigate} />;
     if (path === '/admin') {
       return (
         <AdminDashboardPage

@@ -1404,6 +1404,7 @@ app.get('/sitemap.xml', async (req: Request, res: Response) => {
     { path: '/#/kids', priority: '0.9', freq: 'weekly' },
     { path: '/#/new-arrivals', priority: '0.8', freq: 'weekly' },
     { path: '/#/blog', priority: '0.9', freq: 'daily' },
+    { path: '/#/wholesale', priority: '0.8', freq: 'monthly' },
     { path: '/#/style-profile', priority: '0.7', freq: 'monthly' },
     { path: '/#/about', priority: '0.6', freq: 'monthly' },
     { path: '/#/contact', priority: '0.6', freq: 'monthly' },

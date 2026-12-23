@@ -195,6 +195,18 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
 
             <button
               type="button"
+              onClick={() => navGo('/wholesale')}
+              className={`whitespace-nowrap shrink-0 py-1 border-b transition-colors ${
+                currentPath === '/wholesale'
+                  ? 'text-[#2C1E18] font-medium border-[#7A2331]'
+                  : 'border-transparent hover:text-[#2C1E18] hover:border-[#B89352]'
+              }`}
+            >
+              Wholesale
+            </button>
+
+            <button
+              type="button"
               onClick={() => navGo('/about')}
               className={`whitespace-nowrap shrink-0 py-1 border-b transition-colors ${
                 currentPath === '/about'
@@ -323,6 +335,7 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
                 { label: 'New Arrivals', path: '/new-arrivals' },
                 { label: 'My Style Profile & Quiz', path: '/style-profile' },
                 { label: 'Blog & Styling Journal', path: '/blog' },
+                { label: 'Wholesale & Bulk Orders', path: '/wholesale' },
                 { label: 'Track Order', path: '/track-order' },
                 { label: 'My Orders', path: '/orders' },
                 { label: 'About Us', path: '/about' },
