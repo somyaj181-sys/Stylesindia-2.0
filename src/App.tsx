@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ATELIER_EASE } from './components/AtelierMotion';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -35,30 +37,36 @@ function parseHashRoute(): { path: string; params: URLSearchParams } {
 
 function ToastContainer() {
   const { toasts, dismissToast } = useStore();
-  if (toasts.length === 0) return null;
 
   return (
     <div className="fixed top-20 right-4 z-50 space-y-2 max-w-sm w-full pointer-events-none">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className={`pointer-events-auto px-4 py-3 border shadow-lg text-xs flex items-center justify-between gap-3 ${
-            t.type === 'error'
-              ? 'bg-[#7A2331] text-white border-[#5F1924]'
-              : 'bg-[#2C1E18] text-[#FAF7F2] border-[#B89352]/40'
-          }`}
-        >
-          <span>{t.message}</span>
-          <button
-            type="button"
-            onClick={() => dismissToast(t.id)}
-            aria-label="Dismiss notification"
-            className="opacity-75 hover:opacity-100"
+      <AnimatePresence initial={false}>
+        {toasts.map((t) => (
+          <motion.div
+            key={t.id}
+            layout
+            initial={{ opacity: 0, x: 40, scale: 0.96 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: 30, scale: 0.96 }}
+            transition={{ duration: 0.28, ease: ATELIER_EASE }}
+            className={`pointer-events-auto px-4 py-3 border shadow-lg text-xs flex items-center justify-between gap-3 ${
+              t.type === 'error'
+                ? 'bg-[#7A2331] text-white border-[#5F1924]'
+                : 'bg-[#2C1E18] text-[#FAF7F2] border-[#B89352]/40'
+            }`}
           >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ))}
+            <span>{t.message}</span>
+            <button
+              type="button"
+              onClick={() => dismissToast(t.id)}
+              aria-label="Dismiss notification"
+              className="opacity-75 hover:opacity-100"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }
@@ -211,7 +219,19 @@ function StylesIndiaShell() {
     <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#2C1E18]">
       <Header currentPath={route.path} onNavigate={navigate} />
       <ToastContainer />
-      <main className="flex-1">{pageContent}</main>
+      <main className="flex-1">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={route.path}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.28, ease: ATELIER_EASE }}
+          >
+            {pageContent}
+          </motion.div>
+        </AnimatePresence>
+      </main>
       <Footer onNavigate={navigate} />
       <CartDrawer onNavigate={navigate} />
       <AssistantAndSupportWidgets />
@@ -222,9 +242,11 @@ function StylesIndiaShell() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <StoreProvider>
-        <StylesIndiaShell />
-      </StoreProvider>
+      <MotionConfig reducedMotion="user">
+        <StoreProvider>
+          <StylesIndiaShell />
+        </StoreProvider>
+      </MotionConfig>
     </ErrorBoundary>
   );
 }

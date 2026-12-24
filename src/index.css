@@ -43,9 +43,67 @@ textarea:focus-visible {
   outline-offset: 2px;
 }
 
+/* Luxury editorial animations */
+@keyframes atelier-kenburns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(-0.6%, -0.4%, 0);
+  }
+}
+
+@keyframes atelier-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.atelier-hero-zoom {
+  animation: atelier-kenburns 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.atelier-marquee {
+  animation: atelier-marquee 34s linear infinite;
+  will-change: transform;
+}
+
+.atelier-marquee:hover {
+  animation-play-state: paused;
+}
+
+.atelier-cta-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+.atelier-cta-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 50%,
+    transparent 80%
+  );
+  transform: translateX(-120%);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.atelier-cta-sheen:hover::after {
+  transform: translateX(120%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

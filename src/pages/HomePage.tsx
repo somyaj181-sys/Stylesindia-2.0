@@ -1,10 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Check, Edit3 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { CUSTOMER_TESTIMONIALS, HERO_BANNER_IMAGE } from '../data/seedCatalog';
 import { getPersonalizedRecommendations } from '../utils/recommendations';
 import { ProductCard } from '../components/ProductCard';
 import { SmartImage } from '../components/SmartImage';
+import {
+  ATELIER_EASE,
+  CraftMarquee,
+  ScrollReveal,
+  StaggerGrid,
+  StaggerItem,
+} from '../components/AtelierMotion';
 
 interface HomePageProps {
   onNavigate: (path: string) => void;
@@ -71,7 +79,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           src={HERO_BANNER_IMAGE}
           alt="StylesIndia heritage ethnic wear campaign featuring ivory Chanderi silk unstitched suit and royal maroon kids Jodhpuri suit"
           fallbackTitle="StylesIndia Couture"
-          className="absolute inset-0 w-full h-full object-cover object-center"
+          className="absolute inset-0 w-full h-full object-cover object-center atelier-hero-zoom"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#1F1410]/90 via-[#2C1E18]/45 to-[#2C1E18]/15" />
 
@@ -87,23 +95,43 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             </button>
           )}
           <div className="max-w-2xl">
-            <p className="text-xs tracking-[0.22em] text-[#E6DCCE] mb-3">
+            <motion.p
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.05, ease: ATELIER_EASE }}
+              className="text-xs tracking-[0.22em] text-[#E6DCCE] mb-3"
+            >
               {siteSettings.heroEyebrow || 'Jaipur · Varanasi · Lucknow Atelier'}
-            </p>
-            <h1 className="font-serif text-4xl sm:text-5xl lg:text-[60px] leading-[1.08] font-medium text-[#FAF7F2] mb-5">
+            </motion.p>
+            <motion.h1
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.72, delay: 0.14, ease: ATELIER_EASE }}
+              className="font-serif text-4xl sm:text-5xl lg:text-[60px] leading-[1.08] font-medium text-[#FAF7F2] mb-5"
+            >
               {siteSettings.heroHeadline}
-            </h1>
-            <p className="text-sm sm:text-base text-[#F3ECE1]/90 leading-relaxed mb-8 max-w-xl">
+            </motion.h1>
+            <motion.p
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.68, delay: 0.24, ease: ATELIER_EASE }}
+              className="text-sm sm:text-base text-[#F3ECE1]/90 leading-relaxed mb-8 max-w-xl"
+            >
               {siteSettings.heroSubheadline}
-            </p>
-            <div className="flex flex-wrap items-center gap-4">
+            </motion.p>
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.64, delay: 0.34, ease: ATELIER_EASE }}
+              className="flex flex-wrap items-center gap-4"
+            >
               <button
                 type="button"
                 onClick={() => onNavigate('/shop')}
-                className="px-7 py-3.5 bg-[#7A2331] text-white text-sm font-medium tracking-wide hover:bg-[#5F1924] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+                className="atelier-cta-sheen px-7 py-3.5 bg-[#7A2331] text-white text-sm font-medium tracking-wide hover:bg-[#5F1924] transition-colors inline-flex items-center gap-2 whitespace-nowrap group"
               >
                 <span>Shop Now</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
               </button>
               <button
                 type="button"
@@ -112,14 +140,16 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               >
                 {styleProfile?.quizCompleted ? 'View My Style Profile' : 'Take the Style Quiz'}
               </button>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
 
+      <CraftMarquee />
+
       {/* 2. Featured Product Categories */}
       <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
             <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">Signature Collections</p>
             <h2 className="font-serif text-3xl sm:text-4xl text-[#2C1E18]">
@@ -129,14 +159,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <button
             type="button"
             onClick={() => onNavigate('/shop')}
-            className="text-sm font-medium text-[#7A2331] hover:text-[#5F1924] inline-flex items-center gap-1.5 self-start md:self-auto whitespace-nowrap"
+            className="text-sm font-medium text-[#7A2331] hover:text-[#5F1924] inline-flex items-center gap-1.5 self-start md:self-auto whitespace-nowrap group"
           >
             <span>Explore Full Catalog</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
           </button>
-        </div>
+        </ScrollReveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
+        <StaggerGrid className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch" stagger={0.12}>
           {categories.filter((c) => c.isActive).slice(0, 2).map((cat) => {
             const targetPath =
               cat.slug === 'kids-jodhpuri-suits'
@@ -147,49 +177,48 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
             const count = products.filter((p) => p.categorySlug === cat.slug).length;
 
             return (
-              <div
-                key={cat.id}
-                className="group bg-[#FBF9F5] border border-[#E6DCCE] grid grid-cols-1 sm:grid-cols-12 overflow-hidden"
-              >
-                <div className="sm:col-span-5 aspect-[4/5] sm:aspect-auto bg-[#F3ECE1] overflow-hidden">
-                  <SmartImage
-                    src={cat.heroImage}
-                    alt={cat.name}
-                    fallbackTitle={cat.name}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                  />
-                </div>
-                <div className="sm:col-span-7 p-7 flex flex-col justify-between gap-6">
-                  <div>
-                    <p className="text-xs text-[#6B584C] mb-2 tabular-nums">
-                      {count} Curated Ensembles
-                    </p>
-                    <h3 className="font-serif text-2xl sm:text-3xl text-[#2C1E18] mb-3 leading-snug">
-                      {cat.name}
-                    </h3>
-                    <p className="text-sm text-[#6B584C] leading-relaxed">{cat.description}</p>
+              <StaggerItem key={cat.id}>
+                <div className="group h-full bg-[#FBF9F5] border border-[#E6DCCE] grid grid-cols-1 sm:grid-cols-12 overflow-hidden transition-shadow duration-500 hover:shadow-[0_18px_40px_-24px_rgba(44,30,24,0.38)]">
+                  <div className="sm:col-span-5 aspect-[4/5] sm:aspect-auto bg-[#F3ECE1] overflow-hidden">
+                    <SmartImage
+                      src={cat.heroImage}
+                      alt={cat.name}
+                      fallbackTitle={cat.name}
+                      className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+                    />
                   </div>
-                  <div>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(targetPath)}
-                      className="px-5 py-2.5 bg-[#7A2331] text-white text-xs font-medium tracking-wide hover:bg-[#5F1924] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
-                    >
-                      <span>Explore Collection</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                  <div className="sm:col-span-7 p-7 flex flex-col justify-between gap-6">
+                    <div>
+                      <p className="text-xs text-[#6B584C] mb-2 tabular-nums">
+                        {count} Curated Ensembles
+                      </p>
+                      <h3 className="font-serif text-2xl sm:text-3xl text-[#2C1E18] mb-3 leading-snug">
+                        {cat.name}
+                      </h3>
+                      <p className="text-sm text-[#6B584C] leading-relaxed">{cat.description}</p>
+                    </div>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(targetPath)}
+                        className="atelier-cta-sheen px-5 py-2.5 bg-[#7A2331] text-white text-xs font-medium tracking-wide hover:bg-[#5F1924] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
+                      >
+                        <span>Explore Collection</span>
+                        <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </StaggerItem>
             );
           })}
-        </div>
+        </StaggerGrid>
       </section>
 
       {/* 3. Curated Showcase (Trending · New Arrivals · Best Sellers) */}
       <section className="bg-[#F3ECE1]/60 border-y border-[#E6DCCE]/80 py-16 lg:py-20">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10">
+          <ScrollReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10">
             <div>
               <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">Atelier Edit</p>
               <h2 className="font-serif text-3xl sm:text-4xl text-[#2C1E18]">
@@ -202,34 +231,52 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 { key: 'trending' as const, label: 'Trending' },
                 { key: 'new' as const, label: 'New Arrivals' },
                 { key: 'bestsellers' as const, label: 'Best Sellers' },
-              ].map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setShowcaseTab(tab.key)}
-                  className={`px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
-                    showcaseTab === tab.key
-                      ? 'bg-[#7A2331] text-white'
-                      : 'text-[#6B584C] hover:text-[#2C1E18]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+              ].map((tab) => {
+                const active = showcaseTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setShowcaseTab(tab.key)}
+                    className={`relative px-4 py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                      active ? 'text-white' : 'text-[#6B584C] hover:text-[#2C1E18]'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="showcase-tab-pill"
+                        transition={{ duration: 0.3, ease: ATELIER_EASE }}
+                        className="absolute inset-0 bg-[#7A2331]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="relative z-10">{tab.label}</span>
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </ScrollReveal>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {showcasedProducts.map((product) => (
-              <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
-            ))}
-          </div>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={showcaseTab}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.3, ease: ATELIER_EASE }}
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"
+            >
+              {showcasedProducts.map((product) => (
+                <ProductCard key={product.id} product={product} onNavigate={onNavigate} />
+              ))}
+            </motion.div>
+          </AnimatePresence>
         </div>
       </section>
 
       {/* 4. Personalized Recommendations ("Picked for Your Style") */}
       <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+        <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
             <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">
               {styleProfile?.quizCompleted ? 'Personalized to Your Style Profile' : 'Tailored Curation'}
@@ -250,48 +297,49 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           >
             {styleProfile?.quizCompleted ? 'Refine Style Profile' : 'Personalize My Picks'}
           </button>
-        </div>
+        </ScrollReveal>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" stagger={0.07}>
           {recommendations.map((rec) => (
-            <ProductCard
-              key={rec.product.id}
-              product={rec.product}
-              onNavigate={onNavigate}
-              recommendationReason={rec.reason}
-              isComplementary={rec.isComplementary}
-            />
+            <StaggerItem key={rec.product.id}>
+              <ProductCard
+                product={rec.product}
+                onNavigate={onNavigate}
+                recommendationReason={rec.reason}
+                isComplementary={rec.isComplementary}
+              />
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGrid>
       </section>
 
       {/* 5. Customer Testimonials & Newsletter */}
       <section className="bg-[#F3ECE1]/70 border-t border-[#E6DCCE]">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
-          <div className="mb-12">
+          <ScrollReveal className="mb-12">
             <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">Verified Patrons</p>
             <h2 className="font-serif text-3xl sm:text-4xl text-[#2C1E18]">
               Stories from Our Community
             </h2>
-          </div>
+          </ScrollReveal>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16">
+          <StaggerGrid className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-16" stagger={0.1}>
             {CUSTOMER_TESTIMONIALS.map((item) => (
-              <blockquote
-                key={item.id}
-                className="bg-[#FAF7F2] border border-[#E6DCCE] p-7 flex flex-col justify-between gap-6"
-              >
-                <p className="text-sm text-[#2C1E18] leading-relaxed">“{item.quote}”</p>
-                <footer className="border-t border-[#E6DCCE]/70 pt-4">
-                  <p className="font-serif text-lg text-[#2C1E18]">{item.name}</p>
-                  <p className="text-xs text-[#6B584C]">{item.role}</p>
-                  <p className="text-xs text-[#B89352] mt-1">{item.product}</p>
-                </footer>
-              </blockquote>
+              <StaggerItem key={item.id}>
+                <blockquote className="h-full bg-[#FAF7F2] border border-[#E6DCCE] p-7 flex flex-col justify-between gap-6 transition-all duration-300 hover:-translate-y-1 hover:border-[#B89352]">
+                  <p className="text-sm text-[#2C1E18] leading-relaxed">“{item.quote}”</p>
+                  <footer className="border-t border-[#E6DCCE]/70 pt-4">
+                    <p className="font-serif text-lg text-[#2C1E18]">{item.name}</p>
+                    <p className="text-xs text-[#6B584C]">{item.role}</p>
+                    <p className="text-xs text-[#B89352] mt-1">{item.product}</p>
+                  </footer>
+                </blockquote>
+              </StaggerItem>
             ))}
-          </div>
+          </StaggerGrid>
 
           {/* Newsletter Subscription */}
+          <ScrollReveal>
           <div className="bg-[#FAF7F2] border border-[#E6DCCE] p-8 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="max-w-xl">
               <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">The StylesIndia Journal</p>
@@ -332,6 +380,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               </form>
             )}
           </div>
+          </ScrollReveal>
         </div>
       </section>
     </div>

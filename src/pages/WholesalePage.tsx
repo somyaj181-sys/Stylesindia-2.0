@@ -16,6 +16,8 @@ import {
 import { useStore } from '../context/StoreContext';
 import { SmartImage } from '../components/SmartImage';
 import { SupportTicket } from '../types/store';
+import { motion } from 'motion/react';
+import { ATELIER_EASE, ScrollReveal, StaggerGrid, StaggerItem } from '../components/AtelierMotion';
 
 interface WholesalePageProps {
   onNavigate: (path: string) => void;
@@ -247,10 +249,10 @@ export const WholesalePage: React.FC<WholesalePageProps> = ({ onNavigate }) => {
             <button
               type="button"
               onClick={scrollToForm}
-              className="px-6 py-3 bg-[#7A2331] text-white text-xs font-medium tracking-wider uppercase inline-flex items-center gap-2 hover:bg-[#5F1924] transition-colors"
+              className="atelier-cta-sheen px-6 py-3 bg-[#7A2331] text-white text-xs font-medium tracking-wider uppercase inline-flex items-center gap-2 hover:bg-[#5F1924] transition-colors group"
             >
               <span>Request Wholesale Rate Card</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5 transition-transform duration-300 group-hover:translate-x-1" />
             </button>
             {whatsappDigits && (
               <a
@@ -267,35 +269,45 @@ export const WholesalePage: React.FC<WholesalePageProps> = ({ onNavigate }) => {
         </div>
 
         <div className="lg:col-span-6 grid grid-cols-2 gap-4">
-          <div className="aspect-[3/4] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.65, delay: 0.1, ease: ATELIER_EASE }}
+            className="aspect-[3/4] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden group"
+          >
             <SmartImage
               src="/assets/blog/blog_embroidery_craft.jpg"
               alt="Women's unstitched embroidered Chanderi and Banarasi suits for wholesale orders"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05]"
             />
-          </div>
-          <div className="aspect-[3/4] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden mt-6">
+          </motion.div>
+          <motion.div
+            initial={{ opacity: 0, y: 28 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.72, delay: 0.22, ease: ATELIER_EASE }}
+            className="aspect-[3/4] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden mt-6 group"
+          >
             <SmartImage
               src="/assets/blog/blog_kids_jodhpuri.jpg"
               alt="Kids' tailored royal Jodhpuri suits available in bulk sets"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.05]"
             />
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* 2. Wholesale Order Tiers */}
       <section className="space-y-8">
-        <div className="max-w-2xl">
+        <ScrollReveal className="max-w-2xl">
           <p className="text-xs tracking-[0.2em] uppercase text-[#B89352] mb-1">
             Flexible Volume Structure
           </p>
           <h2 className="font-serif text-3xl sm:text-4xl text-[#2C1E18]">
             Tailored Terms for Every Stage of Business
           </h2>
-        </div>
+        </ScrollReveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <StaggerGrid className="grid grid-cols-1 md:grid-cols-3 gap-6" stagger={0.1}>
           {[
             {
               tier: 'Boutique Starter',
@@ -332,14 +344,14 @@ export const WholesalePage: React.FC<WholesalePageProps> = ({ onNavigate }) => {
               ],
             },
           ].map((plan) => (
-            <div
-              key={plan.tier}
-              className={`border p-7 flex flex-col justify-between space-y-6 ${
-                plan.highlight
-                  ? 'bg-[#2C1E18] text-[#FAF7F2] border-[#B89352]'
-                  : 'bg-[#FBF9F5] text-[#2C1E18] border-[#E6DCCE]'
-              }`}
-            >
+            <StaggerItem key={plan.tier}>
+              <div
+                className={`h-full border p-7 flex flex-col justify-between space-y-6 transition-all duration-300 hover:-translate-y-1 ${
+                  plan.highlight
+                    ? 'bg-[#2C1E18] text-[#FAF7F2] border-[#B89352] hover:shadow-[0_18px_40px_-20px_rgba(44,30,24,0.45)]'
+                    : 'bg-[#FBF9F5] text-[#2C1E18] border-[#E6DCCE] hover:border-[#B89352]'
+                }`}
+              >
               <div className="space-y-3">
                 <p
                   className={`text-[11px] tracking-[0.2em] uppercase ${
@@ -391,9 +403,10 @@ export const WholesalePage: React.FC<WholesalePageProps> = ({ onNavigate }) => {
               >
                 Inquire for {plan.tier}
               </button>
-            </div>
+              </div>
+            </StaggerItem>
           ))}
-        </div>
+        </StaggerGrid>
       </section>
 
       {/* 3. How B2B Ordering Works */}

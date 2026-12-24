@@ -86,9 +86,19 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
             <button
               type="button"
               onClick={() => navGo('/')}
-              className="font-serif text-2xl sm:text-[26px] font-semibold tracking-tight text-[#2C1E18] whitespace-nowrap shrink-0"
+              className="flex items-center gap-2.5 whitespace-nowrap shrink-0 group"
+              aria-label="StylesIndia Home"
             >
-              StylesIndia
+              <span className="w-11 h-11 rounded-full overflow-hidden shrink-0 flex items-center justify-center transition-transform duration-300 group-hover:scale-105">
+                <img
+                  src="/assets/aistudio/stylesindia_80468ad8.png"
+                  alt="StylesIndia logo"
+                  className="w-full h-full object-contain scale-[1.38] mix-blend-multiply"
+                />
+              </span>
+              <span className="font-serif text-2xl sm:text-[26px] font-semibold tracking-tight text-[#2C1E18]">
+                StylesIndia
+              </span>
             </button>
           </div>
 

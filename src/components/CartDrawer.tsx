@@ -1,8 +1,10 @@
 import React from 'react';
 import { Minus, Plus, ShoppingBag, Trash2, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useStore } from '../context/StoreContext';
 import { formatINR } from '../utils/recommendations';
 import { SmartImage } from './SmartImage';
+import { ATELIER_EASE } from './AtelierMotion';
 
 interface CartDrawerProps {
   onNavigate: (path: string) => void;
@@ -18,24 +20,32 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onNavigate }) => {
     siteSettings,
   } = useStore();
 
-  if (!cartDrawerOpen) return null;
-
   const subtotal = cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
   const freeThreshold = siteSettings.freeShippingThreshold || 4999;
   const remainingForFree = Math.max(0, freeThreshold - subtotal);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        className="fixed inset-0 bg-[#1F1410]/45"
-        onClick={() => setCartDrawerOpen(false)}
-        aria-hidden="true"
-      />
-      <aside
-        role="dialog"
-        aria-label="Shopping Bag"
-        className="relative z-10 w-full max-w-md bg-[#FAF7F2] h-full flex flex-col border-l border-[#E6DCCE] shadow-xl"
-      >
+    <AnimatePresence>
+      {cartDrawerOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.28 }}
+            className="fixed inset-0 bg-[#1F1410]/45 backdrop-blur-[2px]"
+            onClick={() => setCartDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <motion.aside
+            role="dialog"
+            aria-label="Shopping Bag"
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '100%' }}
+            transition={{ duration: 0.36, ease: ATELIER_EASE }}
+            className="relative z-10 w-full max-w-md bg-[#FAF7F2] h-full flex flex-col border-l border-[#E6DCCE] shadow-xl"
+          >
         <div className="px-6 py-5 border-b border-[#E6DCCE] flex items-center justify-between">
           <div>
             <h2 className="font-serif text-2xl text-[#2C1E18]">Shopping Bag</h2>
@@ -88,11 +98,17 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onNavigate }) => {
               </button>
             </div>
           ) : (
-            cart.map((item) => (
-              <div
-                key={item.id}
-                className="flex gap-4 pb-5 border-b border-[#E6DCCE]/80"
-              >
+            <AnimatePresence initial={false}>
+              {cart.map((item) => (
+                <motion.div
+                  key={item.id}
+                  layout
+                  initial={{ opacity: 0, x: 18 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 24, height: 0, marginBottom: 0, paddingBottom: 0 }}
+                  transition={{ duration: 0.25, ease: ATELIER_EASE }}
+                  className="flex gap-4 pb-5 border-b border-[#E6DCCE]/80 overflow-hidden"
+                >
                 <div className="w-20 h-24 bg-[#F3ECE1] border border-[#E6DCCE] shrink-0 overflow-hidden">
                   <SmartImage
                     src={item.image}
@@ -146,8 +162,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onNavigate }) => {
                     </div>
                   </div>
                 </div>
-              </div>
-            ))
+                </motion.div>
+              ))}
+            </AnimatePresence>
           )}
         </div>
 
@@ -186,7 +203,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({ onNavigate }) => {
             </div>
           </div>
         )}
-      </aside>
-    </div>
+          </motion.aside>
+        </div>
+      )}
+    </AnimatePresence>
   );
 };

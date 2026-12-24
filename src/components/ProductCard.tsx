@@ -1,5 +1,6 @@
 import React from 'react';
 import { Heart, ShoppingBag } from 'lucide-react';
+import { motion } from 'motion/react';
 import { Product } from '../types/store';
 import { useStore } from '../context/StoreContext';
 import { formatINR } from '../utils/recommendations';
@@ -24,7 +25,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     product.categorySlug === 'kids-jodhpuri-suits' ? '6–7 Years' : 'Unstitched 3-Piece Set';
 
   return (
-    <article className="group flex flex-col bg-[#FBF9F5] border border-[#E6DCCE]/80 transition-transform duration-200 hover:-translate-y-0.5">
+    <article className="group h-full flex flex-col bg-[#FBF9F5] border border-[#E6DCCE]/80 transition-all duration-500 ease-out hover:-translate-y-1 hover:border-[#B89352]/80 hover:shadow-[0_16px_36px_-20px_rgba(44,30,24,0.34)]">
       <div className="relative aspect-[3/4] w-full overflow-hidden bg-[#F3ECE1]">
         <button
           type="button"
@@ -36,29 +37,30 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             src={product.images[0]}
             alt={product.title}
             fallbackTitle={product.title}
-            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
           />
         </button>
 
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.82 }}
           onClick={() => void toggleWishlist(product)}
           aria-label={wishlisted ? `Remove ${product.title} from wishlist` : `Save ${product.title} to wishlist`}
-          className="absolute top-3 right-3 w-10 h-10 bg-[#FAF7F2]/90 border border-[#E6DCCE] flex items-center justify-center text-[#2C1E18] hover:text-[#7A2331] transition-colors"
+          className="absolute top-3 right-3 w-10 h-10 bg-[#FAF7F2]/90 border border-[#E6DCCE] flex items-center justify-center text-[#2C1E18] hover:text-[#7A2331] hover:border-[#7A2331]/40 transition-colors"
         >
           <Heart
-            className="w-4 h-4"
+            className="w-4 h-4 transition-transform duration-200 hover:scale-110"
             fill={wishlisted ? '#7A2331' : 'none'}
             stroke={wishlisted ? '#7A2331' : 'currentColor'}
           />
-        </button>
+        </motion.button>
 
         {product.availabilityStatus !== 'Out of Stock' && (
-          <div className="absolute inset-x-3 bottom-3 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+          <div className="absolute inset-x-3 bottom-3 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0 transition-all duration-300 ease-out">
             <button
               type="button"
               onClick={() => void addToCart(product, product.colors[0] || 'Ivory', defaultCut, 1)}
-              className="w-full py-2.5 px-4 bg-[#7A2331] text-white text-xs font-medium tracking-wide flex items-center justify-center gap-2 hover:bg-[#5F1924] transition-colors whitespace-nowrap"
+              className="atelier-cta-sheen w-full py-2.5 px-4 bg-[#7A2331] text-white text-xs font-medium tracking-wide flex items-center justify-center gap-2 hover:bg-[#5F1924] transition-colors whitespace-nowrap"
             >
               <ShoppingBag className="w-3.5 h-3.5" />
               <span>Quick Add to Bag</span>

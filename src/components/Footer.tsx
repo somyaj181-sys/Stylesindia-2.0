@@ -26,7 +26,26 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 pb-12 border-b border-[#E6DCCE]/15">
           {/* Column 1: Brand & Heritage */}
           <div className="space-y-4">
-            <h2 className="font-serif text-3xl text-[#FAF7F2]">StylesIndia</h2>
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="flex items-center gap-3.5 text-left group"
+              aria-label="StylesIndia Home"
+            >
+              <span className="w-16 h-16 rounded-full bg-[#FAF7F2] border border-[#B89352]/70 overflow-hidden shrink-0 flex items-center justify-center shadow-sm transition-transform duration-300 group-hover:scale-105">
+                <img
+                  src="/assets/aistudio/stylesindia_80468ad8.png"
+                  alt="StylesIndia logo"
+                  className="w-full h-full object-contain scale-[1.32] mix-blend-multiply"
+                />
+              </span>
+              <div>
+                <h2 className="font-serif text-3xl text-[#FAF7F2] leading-none">StylesIndia</h2>
+                <p className="text-[10px] tracking-[0.18em] uppercase text-[#B89352] mt-1.5">
+                  World of Style &amp; Fashion
+                </p>
+              </div>
+            </button>
             <p className="text-sm text-[#E6DCCE]/80 leading-relaxed">{tagline}</p>
             <div className="space-y-1 text-xs text-[#E6DCCE]/75">
               <p>{address}</p>
