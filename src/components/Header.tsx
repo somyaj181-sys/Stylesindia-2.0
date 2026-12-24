@@ -10,6 +10,8 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { formatINR } from '../utils/recommendations';
+import { PromoMarquee, PromoTickerItem } from './AtelierMotion';
 
 interface HeaderProps {
   currentPath: string;
@@ -22,8 +24,10 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
     isAdmin,
     cart,
     wishlist,
+    coupons,
     siteSettings,
     setCartDrawerOpen,
+    notify,
   } = useStore();
 
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
@@ -53,17 +57,48 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
     onNavigate(path);
   };
 
+  const promoItems: PromoTickerItem[] = [
+    ...(siteSettings.announcementText
+      ? [{ id: 'announce', text: siteSettings.announcementText }]
+      : []),
+    ...coupons
+      .filter((c) => c.isActive)
+      .slice(0, 3)
+      .map((c) => ({
+        id: `cpn-${c.id}`,
+        text:
+          c.discountType === 'PERCENT'
+            ? `Get ${c.discountValue}% off orders above ${formatINR(c.minOrderValue)} with code`
+            : `Save ${formatINR(c.discountValue)} on orders above ${formatINR(c.minOrderValue)} with code`,
+        code: c.code,
+      })),
+    {
+      id: 'ship',
+      text: `Complimentary Insured Shipping on orders above ${formatINR(siteSettings.freeShippingThreshold || 4999)}`,
+    },
+    { id: 'wholesale', text: 'Wholesale & Bulk Orders Open — GST Invoicing Available' },
+  ];
+
+  const handleCopyPromoCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      notify(`Promo code "${code}" copied! Apply it at checkout.`, 'success');
+    } catch {
+      notify(`Use promo code "${code}" at checkout.`, 'info');
+    }
+  };
+
   return (
     <div className="sticky top-0 z-40">
-      {/* Slim dismissible announcement bar (<= 34px) */}
-      {!announcementDismissed && siteSettings.announcementText && (
-        <div className="bg-[#2C1E18] text-[#FAF7F2] text-xs px-4 h-8 flex items-center justify-center relative">
-          <p className="truncate pr-6 tracking-wide">{siteSettings.announcementText}</p>
+      {/* Slim dismissible right-to-left sliding promo ticker */}
+      {!announcementDismissed && promoItems.length > 0 && (
+        <div className="bg-[#2C1E18] text-[#FAF7F2] text-xs h-9 flex items-center relative border-b border-[#B89352]/25">
+          <PromoMarquee items={promoItems} onCopyCode={(code) => void handleCopyPromoCode(code)} />
           <button
             type="button"
             onClick={() => setAnnouncementDismissed(true)}
             aria-label="Dismiss announcement"
-            className="absolute right-3 p-1 text-[#E6DCCE] hover:text-white transition-colors"
+            className="absolute right-0 top-0 bottom-0 px-3 bg-gradient-to-l from-[#2C1E18] via-[#2C1E18] to-transparent text-[#E6DCCE] hover:text-white transition-colors"
           >
             <X className="w-3.5 h-3.5" />
           </button>

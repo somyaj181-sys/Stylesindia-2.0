@@ -62,17 +62,38 @@ textarea:focus-visible {
   }
 }
 
+@keyframes atelier-marquee-reverse {
+  0% {
+    transform: translate3d(-50%, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
 .atelier-hero-zoom {
   animation: atelier-kenburns 18s ease-in-out infinite alternate;
   will-change: transform;
 }
 
 .atelier-marquee {
-  animation: atelier-marquee 34s linear infinite;
+  animation: atelier-marquee 30s linear infinite;
   will-change: transform;
 }
 
-.atelier-marquee:hover {
+.atelier-marquee-fast {
+  animation: atelier-marquee 24s linear infinite;
+  will-change: transform;
+}
+
+.atelier-marquee-reverse {
+  animation: atelier-marquee-reverse 36s linear infinite;
+  will-change: transform;
+}
+
+.atelier-marquee:hover,
+.atelier-marquee-fast:hover,
+.atelier-marquee-reverse:hover {
   animation-play-state: paused;
 }
 

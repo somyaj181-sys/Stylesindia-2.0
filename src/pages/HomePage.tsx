@@ -12,6 +12,7 @@ import {
   ScrollReveal,
   StaggerGrid,
   StaggerItem,
+  TrustMarquee,
 } from '../components/AtelierMotion';
 
 interface HomePageProps {
@@ -312,6 +313,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           ))}
         </StaggerGrid>
       </section>
+
+      <TrustMarquee />
 
       {/* 5. Customer Testimonials & Newsletter */}
       <section className="bg-[#F3ECE1]/70 border-t border-[#E6DCCE]">
