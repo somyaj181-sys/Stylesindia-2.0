@@ -104,52 +104,63 @@ export const PromoMarquee: React.FC<{
   onCopyCode?: (code: string) => void;
 }> = ({ items, onCopyCode }) => {
   if (items.length === 0) return null;
-  const repeated = [...items, ...items, ...items, ...items];
+  const trackItems = [...items, ...items];
+
+  const renderTrack = (trackKey: string, ariaHidden?: boolean) => (
+    <div
+      key={trackKey}
+      aria-hidden={ariaHidden || undefined}
+      className="atelier-ticker-track atelier-ticker-left-fast"
+    >
+      {trackItems.map((item, idx) => (
+        <span key={`${trackKey}-${item.id}-${idx}`} className="inline-flex items-center shrink-0">
+          {item.code && onCopyCode ? (
+            <button
+              type="button"
+              tabIndex={ariaHidden ? -1 : 0}
+              onClick={() => onCopyCode(item.code!)}
+              className="px-6 text-[11px] sm:text-xs tracking-wide text-[#FAF7F2] hover:text-[#B89352] transition-colors inline-flex items-center gap-1.5"
+              title={`Click to copy code ${item.code}`}
+            >
+              <span>{item.text}</span>
+              <span className="border border-[#B89352]/70 px-1.5 py-0.5 font-mono text-[10px] text-[#E6DCCE] bg-[#B89352]/15">
+                {item.code}
+              </span>
+            </button>
+          ) : (
+            <span className="px-6 text-[11px] sm:text-xs tracking-wide text-[#FAF7F2]">
+              {item.text}
+            </span>
+          )}
+          <span aria-hidden="true" className="text-[#B89352] text-[9px]">
+            ✦
+          </span>
+        </span>
+      ))}
+    </div>
+  );
 
   return (
     <div
       aria-label="Promotions and announcements"
-      className="flex-1 overflow-hidden pr-8"
+      className="flex-1 min-w-0 flex overflow-hidden pr-9 select-none"
     >
-      <div className="atelier-marquee-fast flex items-center whitespace-nowrap w-max">
-        {repeated.map((item, idx) => (
-          <span key={`${item.id}-${idx}`} className="inline-flex items-center">
-            {item.code && onCopyCode ? (
-              <button
-                type="button"
-                onClick={() => onCopyCode(item.code!)}
-                className="px-5 text-[11px] sm:text-xs tracking-wide text-[#FAF7F2] hover:text-[#B89352] transition-colors inline-flex items-center gap-1.5"
-                title={`Click to copy code ${item.code}`}
-              >
-                <span>{item.text}</span>
-                <span className="border border-[#B89352]/70 px-1.5 py-0.5 font-mono text-[10px] text-[#E6DCCE] bg-[#B89352]/15">
-                  {item.code}
-                </span>
-              </button>
-            ) : (
-              <span className="px-5 text-[11px] sm:text-xs tracking-wide text-[#FAF7F2]">
-                {item.text}
-              </span>
-            )}
-            <span aria-hidden="true" className="text-[#B89352] text-[9px]">
-              ✦
-            </span>
-          </span>
-        ))}
-      </div>
+      {renderTrack('promo-a', false)}
+      {renderTrack('promo-b', true)}
     </div>
   );
 };
 
-export const CraftMarquee: React.FC = () => (
-  <div
-    aria-label="StylesIndia craftsmanship highlights"
-    className="w-full bg-[#2C1E18] text-[#E6DCCE] border-y border-[#B89352]/40 overflow-hidden py-3.5 select-none"
-  >
-    <div className="atelier-marquee flex items-center whitespace-nowrap w-max">
-      {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
-        <span key={`${item}-${idx}`} className="inline-flex items-center">
-          <span className="font-serif italic text-[16px] tracking-wide px-7 text-[#FAF7F2]/95">
+export const CraftMarquee: React.FC = () => {
+  const renderTrack = (trackKey: string, ariaHidden?: boolean) => (
+    <div
+      key={trackKey}
+      aria-hidden={ariaHidden || undefined}
+      className="atelier-ticker-track atelier-ticker-left"
+    >
+      {MARQUEE_ITEMS.map((item, idx) => (
+        <span key={`${trackKey}-${idx}`} className="inline-flex items-center shrink-0">
+          <span className="font-serif italic text-[16px] tracking-wide px-8 text-[#FAF7F2]/95">
             {item}
           </span>
           <span aria-hidden="true" className="text-[#B89352] text-[10px]">
@@ -158,18 +169,29 @@ export const CraftMarquee: React.FC = () => (
         </span>
       ))}
     </div>
-  </div>
-);
+  );
 
-export const TrustMarquee: React.FC = () => (
-  <div
-    aria-label="StylesIndia service guarantees"
-    className="w-full bg-[#7A2331] text-[#FAF7F2] border-y border-[#B89352]/35 overflow-hidden py-3 select-none"
-  >
-    <div className="atelier-marquee-reverse flex items-center whitespace-nowrap w-max">
-      {[...TRUST_ITEMS, ...TRUST_ITEMS].map((item, idx) => (
-        <span key={`${item}-${idx}`} className="inline-flex items-center">
-          <span className="text-xs uppercase tracking-[0.2em] px-7 text-[#FAF7F2]/95 font-medium">
+  return (
+    <div
+      aria-label="StylesIndia craftsmanship highlights"
+      className="w-full flex bg-[#2C1E18] text-[#E6DCCE] border-y border-[#B89352]/40 overflow-hidden py-3.5 select-none"
+    >
+      {renderTrack('craft-a', false)}
+      {renderTrack('craft-b', true)}
+    </div>
+  );
+};
+
+export const TrustMarquee: React.FC = () => {
+  const renderTrack = (trackKey: string, ariaHidden?: boolean) => (
+    <div
+      key={trackKey}
+      aria-hidden={ariaHidden || undefined}
+      className="atelier-ticker-track atelier-ticker-right"
+    >
+      {TRUST_ITEMS.map((item, idx) => (
+        <span key={`${trackKey}-${idx}`} className="inline-flex items-center shrink-0">
+          <span className="text-xs uppercase tracking-[0.2em] px-8 text-[#FAF7F2]/95 font-medium">
             {item}
           </span>
           <span aria-hidden="true" className="text-[#E6DCCE] text-[10px]">
@@ -178,5 +200,15 @@ export const TrustMarquee: React.FC = () => (
         </span>
       ))}
     </div>
-  </div>
-);
+  );
+
+  return (
+    <div
+      aria-label="StylesIndia service guarantees"
+      className="w-full flex bg-[#7A2331] text-[#FAF7F2] border-y border-[#B89352]/35 overflow-hidden py-3 select-none"
+    >
+      {renderTrack('trust-a', false)}
+      {renderTrack('trust-b', true)}
+    </div>
+  );
+};

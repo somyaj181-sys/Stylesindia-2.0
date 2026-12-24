@@ -53,18 +53,18 @@ textarea:focus-visible {
   }
 }
 
-@keyframes atelier-marquee {
+@keyframes atelier-slide-left {
   0% {
     transform: translate3d(0, 0, 0);
   }
   100% {
-    transform: translate3d(-50%, 0, 0);
+    transform: translate3d(-100%, 0, 0);
   }
 }
 
-@keyframes atelier-marquee-reverse {
+@keyframes atelier-slide-right {
   0% {
-    transform: translate3d(-50%, 0, 0);
+    transform: translate3d(-100%, 0, 0);
   }
   100% {
     transform: translate3d(0, 0, 0);
@@ -76,25 +76,25 @@ textarea:focus-visible {
   will-change: transform;
 }
 
-.atelier-marquee {
-  animation: atelier-marquee 30s linear infinite;
+.atelier-ticker-track {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-width: 100%;
+  white-space: nowrap;
   will-change: transform;
 }
 
-.atelier-marquee-fast {
-  animation: atelier-marquee 24s linear infinite;
-  will-change: transform;
+.atelier-ticker-left-fast {
+  animation: atelier-slide-left 22s linear infinite;
 }
 
-.atelier-marquee-reverse {
-  animation: atelier-marquee-reverse 36s linear infinite;
-  will-change: transform;
+.atelier-ticker-left {
+  animation: atelier-slide-left 26s linear infinite;
 }
 
-.atelier-marquee:hover,
-.atelier-marquee-fast:hover,
-.atelier-marquee-reverse:hover {
-  animation-play-state: paused;
+.atelier-ticker-right {
+  animation: atelier-slide-right 30s linear infinite;
 }
 
 .atelier-cta-sheen {
@@ -122,9 +122,23 @@ textarea:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *:not(.atelier-ticker-track),
+  *:not(.atelier-ticker-track)::before,
+  *:not(.atelier-ticker-track)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .atelier-ticker-left-fast {
+    animation-duration: 36s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .atelier-ticker-left {
+    animation-duration: 42s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .atelier-ticker-right {
+    animation-duration: 46s !important;
+    animation-iteration-count: infinite !important;
   }
 }
