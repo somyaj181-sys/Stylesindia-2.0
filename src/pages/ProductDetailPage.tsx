@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, Check, Heart, Minus, Plus, ShieldCheck, Star, Truck } from 'lucide-react';
+import { ArrowLeft, Check, Heart, Minus, Plus, ShieldCheck, Sparkles, Star, Truck } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { formatINR, getPersonalizedRecommendations } from '../utils/recommendations';
 import { SmartImage } from '../components/SmartImage';
@@ -30,6 +30,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug, onNa
     submitReview,
     signInWithGoogle,
     setCartDrawerOpen,
+    openTryOn,
   } = useStore();
 
   const product = useMemo(
@@ -325,15 +326,25 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({ slug, onNa
               </button>
             </div>
 
-            {product.availabilityStatus !== 'Out of Stock' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {product.availabilityStatus !== 'Out of Stock' && (
+                <button
+                  type="button"
+                  onClick={() => void handleBuyNow()}
+                  className="w-full h-11 border border-[#2C1E18] text-[#2C1E18] text-sm font-medium hover:bg-[#2C1E18] hover:text-white transition-colors"
+                >
+                  Buy Now — Proceed to Checkout
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => void handleBuyNow()}
-                className="w-full h-11 border border-[#2C1E18] text-[#2C1E18] text-sm font-medium hover:bg-[#2C1E18] hover:text-white transition-colors"
+                onClick={() => openTryOn(product.id)}
+                className="atelier-cta-sheen w-full h-11 rounded-full bg-[#2C1E18] text-[#FAF7F2] border border-[#B89352]/80 text-sm font-medium hover:bg-[#412A22] transition-colors inline-flex items-center justify-center gap-2"
               >
-                Buy Now — Proceed to Checkout
+                <Sparkles className="w-4 h-4 text-[#B89352]" />
+                <span>Try It On (Virtual)</span>
               </button>
-            )}
+            </div>
           </div>
 
           {/* Trust & Dispatch Notes */}

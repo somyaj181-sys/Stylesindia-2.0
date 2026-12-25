@@ -203,6 +203,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
     setChatOpen,
     supportOpen,
     setSupportOpen,
+    setTryOnOpen,
   } = useStore();
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
@@ -382,6 +383,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
           type="button"
           onClick={() => {
             setChatOpen(false);
+            setTryOnOpen(false);
             setSupportOpen(!supportOpen);
           }}
           aria-label="Open Customer Support"
@@ -395,6 +397,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
           type="button"
           onClick={() => {
             setSupportOpen(false);
+            setTryOnOpen(false);
             setChatOpen(!chatOpen);
           }}
           aria-label="Open StylesIndia Assistant"

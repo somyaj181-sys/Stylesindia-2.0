@@ -8,6 +8,7 @@ import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { CartDrawer } from './components/CartDrawer';
 import { AssistantAndSupportWidgets } from './components/AssistantAndSupportWidgets';
+import { VirtualTryOnWidget } from './components/VirtualTryOnModal';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -234,6 +235,7 @@ function StylesIndiaShell() {
       </main>
       <Footer onNavigate={navigate} />
       <CartDrawer onNavigate={navigate} />
+      <VirtualTryOnWidget />
       <AssistantAndSupportWidgets />
     </div>
   );

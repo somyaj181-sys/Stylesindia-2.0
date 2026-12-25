@@ -172,6 +172,11 @@ interface StoreContextValue {
   setSupportOpen: (open: boolean) => void;
   chatOpen: boolean;
   setChatOpen: (open: boolean) => void;
+  tryOnOpen: boolean;
+  setTryOnOpen: (open: boolean) => void;
+  tryOnProductId: string | null;
+  setTryOnProductId: (productId: string | null) => void;
+  openTryOn: (productId?: string) => void;
   toasts: ToastNotice[];
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
   dismissToast: (id: string) => void;
@@ -229,7 +234,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [tryOnOpen, setTryOnOpen] = useState(false);
+  const [tryOnProductId, setTryOnProductId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
+
+  const openTryOn = useCallback((productId?: string) => {
+    setChatOpen(false);
+    setSupportOpen(false);
+    if (productId) {
+      setTryOnProductId(productId);
+    }
+    setTryOnOpen(true);
+  }, []);
 
   const notify = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -1648,6 +1664,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSupportOpen,
       chatOpen,
       setChatOpen,
+      tryOnOpen,
+      setTryOnOpen,
+      tryOnProductId,
+      setTryOnProductId,
+      openTryOn,
       toasts,
       notify,
       dismissToast,
@@ -1713,6 +1734,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       cartDrawerOpen,
       supportOpen,
       chatOpen,
+      tryOnOpen,
+      tryOnProductId,
+      openTryOn,
       toasts,
       notify,
       dismissToast,

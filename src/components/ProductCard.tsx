@@ -1,5 +1,5 @@
 import React from 'react';
-import { Heart, ShoppingBag } from 'lucide-react';
+import { Heart, ShoppingBag, Sparkles } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Product } from '../types/store';
 import { useStore } from '../context/StoreContext';
@@ -19,7 +19,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   recommendationReason,
   isComplementary,
 }) => {
-  const { addToCart, toggleWishlist, isInWishlist } = useStore();
+  const { addToCart, toggleWishlist, isInWishlist, openTryOn } = useStore();
   const wishlisted = isInWishlist(product.id);
   const defaultCut =
     product.categorySlug === 'kids-jodhpuri-suits' ? '6–7 Years' : 'Unstitched 3-Piece Set';
@@ -55,8 +55,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           />
         </motion.button>
 
-        {product.availabilityStatus !== 'Out of Stock' && (
-          <div className="absolute inset-x-3 bottom-3 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0 transition-all duration-300 ease-out">
+        <div className="absolute inset-x-3 bottom-3 flex flex-col gap-1.5 opacity-95 sm:opacity-0 sm:translate-y-2 sm:group-hover:opacity-100 sm:group-hover:translate-y-0 focus-within:opacity-100 focus-within:translate-y-0 transition-all duration-300 ease-out">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openTryOn(product.id);
+            }}
+            className="w-full py-2 px-3 rounded-full bg-[#2C1E18]/92 text-[#FAF7F2] border border-[#B89352]/70 text-[11px] font-medium tracking-wide flex items-center justify-center gap-1.5 hover:bg-[#2C1E18] transition-colors whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#B89352]" />
+            <span>Try It On</span>
+          </button>
+          {product.availabilityStatus !== 'Out of Stock' && (
             <button
               type="button"
               onClick={() => void addToCart(product, product.colors[0] || 'Ivory', defaultCut, 1)}
@@ -65,8 +76,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               <ShoppingBag className="w-3.5 h-3.5" />
               <span>Quick Add to Bag</span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       <div className="p-4 flex flex-col flex-1 justify-between gap-3">

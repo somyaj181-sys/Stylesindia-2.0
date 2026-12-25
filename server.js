@@ -1,19 +1,808 @@
 // server.ts
 import "dotenv/config";
 import dotenv from "dotenv";
-import crypto from "crypto";
-import fs from "fs";
-import path from "path";
+import crypto2 from "crypto";
+import fs2 from "fs";
+import path2 from "path";
 import { fileURLToPath } from "url";
-import express from "express";
+import express2 from "express";
 import { GoogleGenAI } from "@google/genai";
+
+// tryonServer.ts
+import crypto from "crypto";
+import dns from "dns/promises";
+import fs from "fs";
+import net from "net";
+import path from "path";
+import express from "express";
+var PHOTO_TTL_MS = 20 * 60 * 1e3;
+var MAX_PHOTOS_IN_MEMORY = 60;
+var MAX_JOBS_IN_MEMORY = 100;
+var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+var PROVIDER_TIMEOUT_MS = 12e4;
+var photoVault = /* @__PURE__ */ new Map();
+var jobVault = /* @__PURE__ */ new Map();
+var activeDedupeMap = /* @__PURE__ */ new Map();
+var ipRateWindows = /* @__PURE__ */ new Map();
+var REPLICATE_IDM_VTON_VERSION = "c871bb9b046607b680449ecbae55fd8c6d945e0a1948644bf2361b3d021d3ff4";
+function hashToken(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
+}
+function tokensMatch(providedToken, expectedHash) {
+  if (!providedToken || providedToken.length < 16 || providedToken.length > 256) return false;
+  const candidateHash = hashToken(providedToken);
+  const a = Buffer.from(candidateHash, "hex");
+  const b = Buffer.from(expectedHash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function extractCallerToken(req) {
+  const headerToken = req.headers["x-tryon-token"];
+  if (typeof headerToken === "string" && headerToken.trim()) {
+    return headerToken.trim();
+  }
+  const bodyToken = req.body?.sessionToken;
+  if (typeof bodyToken === "string" && bodyToken.trim()) {
+    return bodyToken.trim();
+  }
+  return void 0;
+}
+function detectImageMime(buf) {
+  if (buf.length < 12) return null;
+  if (buf[0] === 255 && buf[1] === 216 && buf[2] === 255) return "image/jpeg";
+  if (buf[0] === 137 && buf[1] === 80 && buf[2] === 78 && buf[3] === 71 && buf[4] === 13 && buf[5] === 10 && buf[6] === 26 && buf[7] === 10) {
+    return "image/png";
+  }
+  if (buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") {
+    return "image/webp";
+  }
+  return null;
+}
+function enforceRateLimit(req, maxRequests, windowMs) {
+  const ip = req.ip || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const timestamps = (ipRateWindows.get(ip) || []).filter((t) => now - t < windowMs);
+  if (timestamps.length >= maxRequests) {
+    ipRateWindows.set(ip, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  ipRateWindows.set(ip, timestamps);
+  return true;
+}
+function sweepExpiredVault() {
+  const now = Date.now();
+  for (const [id, photo] of photoVault.entries()) {
+    if (photo.expiresAt <= now) {
+      photoVault.delete(id);
+    }
+  }
+  for (const [id, job] of jobVault.entries()) {
+    if (job.expiresAt <= now) {
+      jobVault.delete(id);
+      const dedupeKey = `${job.photoId}:${job.productId}`;
+      if (activeDedupeMap.get(dedupeKey) === id) {
+        activeDedupeMap.delete(dedupeKey);
+      }
+    }
+  }
+  for (const [ip, list] of ipRateWindows.entries()) {
+    const fresh = list.filter((t) => now - t < 10 * 60 * 1e3);
+    if (fresh.length === 0) ipRateWindows.delete(ip);
+    else ipRateWindows.set(ip, fresh);
+  }
+}
+function evictOldestIfNeeded(map, max) {
+  while (map.size >= max) {
+    let oldestKey = null;
+    let oldestTime = Infinity;
+    for (const [k, v] of map.entries()) {
+      if (v.createdAt < oldestTime) {
+        oldestTime = v.createdAt;
+        oldestKey = k;
+      }
+    }
+    if (!oldestKey) break;
+    map.delete(oldestKey);
+  }
+}
+function isPrivateOrBlockedIp(ip) {
+  const normalized = ip.toLowerCase();
+  if (normalized === "::1" || normalized === "::" || normalized.startsWith("fc") || normalized.startsWith("fd") || normalized.startsWith("fe80:")) {
+    return true;
+  }
+  if (normalized.startsWith("::ffff:")) {
+    return isPrivateOrBlockedIp(normalized.slice(7));
+  }
+  if (net.isIPv4(normalized)) {
+    const parts = normalized.split(".").map(Number);
+    if (parts.length !== 4) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  return false;
+}
+async function assertSafeExternalUrl(rawUrl) {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("Only HTTP(S) image URLs are allowed.");
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host === "metadata.google.internal") {
+    throw new Error("Blocked unsafe host for image fetch.");
+  }
+  if (net.isIP(host)) {
+    if (isPrivateOrBlockedIp(host)) {
+      throw new Error("Blocked private network address for image fetch.");
+    }
+    return parsed;
+  }
+  const records = await dns.lookup(host, { all: true });
+  if (!records.length || records.some((r) => isPrivateOrBlockedIp(r.address))) {
+    throw new Error("Image host resolved to a restricted network address.");
+  }
+  return parsed;
+}
+async function fetchExternalImageAsDataUrl(urlStr, maxRedirects = 2) {
+  let currentUrl = urlStr;
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    const safeUrl = await assertSafeExternalUrl(currentUrl);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15e3);
+    try {
+      const resp = await fetch(safeUrl, {
+        redirect: "manual",
+        signal: ctrl.signal,
+        headers: { "User-Agent": "StylesIndia-TryOn/1.0" }
+      });
+      if (resp.status >= 300 && resp.status < 400) {
+        const location = resp.headers.get("location");
+        if (!location || hop === maxRedirects) {
+          throw new Error("Too many redirects while loading product image.");
+        }
+        currentUrl = new URL(location, safeUrl).toString();
+        continue;
+      }
+      if (!resp.ok) {
+        throw new Error(`Unable to fetch image (HTTP ${resp.status}).`);
+      }
+      const declaredLength = Number(resp.headers.get("content-length") || "0");
+      if (declaredLength > MAX_IMAGE_BYTES) {
+        throw new Error("Image exceeds the 5 MB limit.");
+      }
+      const buffer = Buffer.from(await resp.arrayBuffer());
+      if (buffer.length === 0 || buffer.length > MAX_IMAGE_BYTES) {
+        throw new Error("Fetched image is empty or exceeds 5 MB.");
+      }
+      const mimeType = detectImageMime(buffer);
+      if (!mimeType) {
+        throw new Error("Fetched file is not a valid JPG, PNG, or WebP image.");
+      }
+      return {
+        dataUrl: `data:${mimeType};base64,${buffer.toString("base64")}`,
+        mimeType
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  throw new Error("Failed to load image.");
+}
+async function resolveProductImageToDataUrl(rawProductImage, baseDir, uploadsDir) {
+  const cleaned = rawProductImage.trim();
+  if (!cleaned) {
+    throw new Error("Product image URL is missing.");
+  }
+  if (/^https?:\/\//i.test(cleaned)) {
+    return fetchExternalImageAsDataUrl(cleaned);
+  }
+  if (!cleaned.startsWith("/")) {
+    throw new Error("Unsupported product image path format.");
+  }
+  const relativePath = decodeURIComponent(cleaned.split("?")[0].replace(/^\/+/, ""));
+  const candidateMappings = [];
+  if (relativePath.startsWith("uploads/")) {
+    candidateMappings.push({ root: path.resolve(uploadsDir), rel: relativePath.slice("uploads/".length) });
+  } else if (relativePath.startsWith("src/assets/")) {
+    candidateMappings.push(
+      { root: path.resolve(baseDir, "src/assets"), rel: relativePath.slice("src/assets/".length) },
+      { root: path.resolve(baseDir, "dist/src/assets"), rel: relativePath.slice("src/assets/".length) }
+    );
+  } else if (relativePath.startsWith("assets/")) {
+    candidateMappings.push(
+      { root: path.resolve(baseDir, "public/assets"), rel: relativePath.slice("assets/".length) },
+      { root: path.resolve(baseDir, "dist/assets"), rel: relativePath.slice("assets/".length) }
+    );
+  } else {
+    throw new Error("Unsupported local product image location.");
+  }
+  for (const mapping of candidateMappings) {
+    const resolved = path.resolve(mapping.root, mapping.rel);
+    if (!resolved.startsWith(mapping.root + path.sep)) {
+      continue;
+    }
+    try {
+      const stat = await fs.promises.stat(resolved);
+      if (!stat.isFile() || stat.size === 0 || stat.size > MAX_IMAGE_BYTES) continue;
+      const buf = await fs.promises.readFile(resolved);
+      const mimeType = detectImageMime(buf);
+      if (!mimeType) continue;
+      return {
+        dataUrl: `data:${mimeType};base64,${buf.toString("base64")}`,
+        mimeType
+      };
+    } catch {
+    }
+  }
+  throw new Error("Selected product image could not be found on the server.");
+}
+function getConfiguredProvider() {
+  const labels = {
+    fashn: "FASHN AI (tryon-v1.6)",
+    fal: "fal.ai (FASHN tryon-v1.6)",
+    replicate: "Replicate (IDM-VTON)"
+  };
+  const availableProviders = [];
+  if (process.env.FASHN_API_KEY?.trim()) availableProviders.push("fashn");
+  if (process.env.FAL_KEY?.trim()) availableProviders.push("fal");
+  if (process.env.REPLICATE_API_TOKEN?.trim()) availableProviders.push("replicate");
+  const preferred = (process.env.VIRTUAL_TRYON_PROVIDER || "").trim().toLowerCase();
+  if (preferred && availableProviders.includes(preferred)) {
+    return { provider: preferred, availableProviders, labels };
+  }
+  return {
+    provider: availableProviders[0] || null,
+    availableProviders,
+    labels
+  };
+}
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+function mapCategoryForProvider(categorySlug) {
+  if (categorySlug === "ladies-unstitched-suits") return "ladies-unstitched-suits";
+  if (categorySlug === "kids-jodhpuri-suits") return "kids-jodhpuri-suits";
+  return "general";
+}
+async function runFashnTryOn(params) {
+  const apiKey = process.env.FASHN_API_KEY?.trim();
+  if (!apiKey) throw new Error("FASHN_API_KEY is not configured.");
+  const fashnCategory = params.category === "kids-jodhpuri-suits" ? "tops" : "one-pieces";
+  params.onStage("Submitting your photo & garment to FASHN AI...");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3e4);
+  let runJson;
+  try {
+    const runResp = await fetch("https://api.fashn.ai/v1/run", {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model_name: "tryon-v1.6",
+        inputs: {
+          model_image: params.personDataUrl,
+          product_image: params.garmentDataUrl,
+          category: fashnCategory,
+          mode: "quality"
+        }
+      })
+    });
+    runJson = await runResp.json().catch(() => ({}));
+    if (!runResp.ok || !runJson.id) {
+      throw new Error(runJson.error || `FASHN AI rejected the request (HTTP ${runResp.status}).`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < PROVIDER_TIMEOUT_MS) {
+    await sleep(2200);
+    const statusResp = await fetch(`https://api.fashn.ai/v1/status/${encodeURIComponent(runJson.id)}`, {
+      headers: { Authorization: `Bearer ${apiKey}` }
+    });
+    const statusJson = await statusResp.json().catch(() => ({}));
+    if (!statusResp.ok) {
+      throw new Error(`FASHN status check failed (HTTP ${statusResp.status}).`);
+    }
+    if (statusJson.status === "in_queue") {
+      params.onStage("Waiting in AI atelier queue...");
+    } else if (statusJson.status === "processing") {
+      params.onStage("Fitting garment drape, folds & natural lighting...");
+    } else if (statusJson.status === "completed") {
+      const outputUrl = statusJson.output?.[0];
+      if (!outputUrl) throw new Error("FASHN AI completed without returning an image.");
+      params.onStage("Optimizing your final try-on preview...");
+      return fetchExternalImageAsDataUrl(outputUrl);
+    } else if (statusJson.status === "failed") {
+      const detail = typeof statusJson.error === "string" ? statusJson.error : statusJson.error?.message || "FASHN AI failed to generate this try-on.";
+      throw new Error(detail);
+    }
+  }
+  throw new Error("Virtual try-on timed out. Please try again with a clearer photo.");
+}
+async function runFalTryOn(params) {
+  const falKey = process.env.FAL_KEY?.trim();
+  if (!falKey) throw new Error("FAL_KEY is not configured.");
+  params.onStage("Rendering virtual try-on with fal.ai FASHN v1.6...");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), PROVIDER_TIMEOUT_MS);
+  try {
+    const resp = await fetch("https://fal.run/fal-ai/fashn/tryon/v1.6", {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Key ${falKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model_image: params.personDataUrl,
+        garment_image: params.garmentDataUrl,
+        garment_photo_type: "auto",
+        quality_mode: "balanced",
+        num_samples: 1,
+        segmentation_free: true,
+        sync_mode: true
+      })
+    });
+    const json = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      const detail = typeof json.detail === "string" ? json.detail : Array.isArray(json.detail) ? json.detail.map((d) => d.msg).filter(Boolean).join(" ") : json.error || `fal.ai returned HTTP ${resp.status}.`;
+      throw new Error(detail);
+    }
+    const imageUrl = json.images?.[0]?.url;
+    if (!imageUrl) throw new Error("fal.ai did not return a generated image.");
+    if (imageUrl.startsWith("data:image/")) {
+      const mimeMatch = imageUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,/i);
+      return { dataUrl: imageUrl, mimeType: mimeMatch?.[1] || "image/png" };
+    }
+    params.onStage("Optimizing your final try-on preview...");
+    return fetchExternalImageAsDataUrl(imageUrl);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function runReplicateTryOn(params) {
+  const token = process.env.REPLICATE_API_TOKEN?.trim();
+  if (!token) throw new Error("REPLICATE_API_TOKEN is not configured.");
+  const repCategory = params.category === "kids-jodhpuri-suits" ? "upper_body" : "dresses";
+  params.onStage("Submitting prediction to Replicate IDM-VTON...");
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 3e4);
+  let pred;
+  try {
+    const resp = await fetch("https://api.replicate.com/v1/predictions", {
+      method: "POST",
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        version: REPLICATE_IDM_VTON_VERSION,
+        input: {
+          human_img: params.personDataUrl,
+          garm_img: params.garmentDataUrl,
+          garment_des: params.garmentDescription.slice(0, 240),
+          category: repCategory,
+          steps: 30,
+          crop: false
+        }
+      })
+    });
+    pred = await resp.json().catch(() => ({}));
+    if (!resp.ok || !pred.id) {
+      throw new Error(pred.error || `Replicate rejected the request (HTTP ${resp.status}).`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  const predictionId = pred.id;
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < PROVIDER_TIMEOUT_MS) {
+    if (pred.status === "succeeded") {
+      const outputUrl = Array.isArray(pred.output) ? pred.output[0] : pred.output;
+      if (!outputUrl) throw new Error("Replicate finished without returning an image.");
+      params.onStage("Optimizing your final try-on preview...");
+      return fetchExternalImageAsDataUrl(outputUrl);
+    }
+    if (pred.status === "failed" || pred.status === "canceled") {
+      throw new Error(pred.error || "Replicate IDM-VTON failed to generate the try-on.");
+    }
+    await sleep(2500);
+    const pollResp = await fetch(`https://api.replicate.com/v1/predictions/${encodeURIComponent(predictionId)}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    pred = await pollResp.json().catch(() => ({}));
+    if (!pollResp.ok) {
+      throw new Error(`Replicate status check failed (HTTP ${pollResp.status}).`);
+    }
+    if (pred.status === "starting") params.onStage("Warming up Replicate GPU atelier...");
+    if (pred.status === "processing") params.onStage("Generating realistic drape & fabric folds...");
+  }
+  throw new Error("Virtual try-on timed out. Please try again shortly.");
+}
+function mountVirtualTryOnRoutes(app2, options) {
+  const sweepTimer = setInterval(sweepExpiredVault, 6e4);
+  if (typeof sweepTimer.unref === "function") sweepTimer.unref();
+  app2.get("/api/tryon/status", (_req, res) => {
+    const info = getConfiguredProvider();
+    res.json({
+      configured: Boolean(info.provider),
+      provider: info.provider,
+      providerLabel: info.provider ? info.labels[info.provider] : null,
+      availableProviders: info.availableProviders,
+      aiStyleAnalysisConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
+      photoTtlMinutes: Math.round(PHOTO_TTL_MS / 6e4),
+      supportedFormats: ["image/jpeg", "image/png", "image/webp"],
+      maxFileSizeMb: Math.round(MAX_IMAGE_BYTES / (1024 * 1024)),
+      requiredEnvOptions: [
+        { key: "FASHN_API_KEY", provider: "FASHN AI (tryon-v1.6 \u2014 recommended)" },
+        { key: "FAL_KEY", provider: "fal.ai (FASHN tryon-v1.6)" },
+        { key: "REPLICATE_API_TOKEN", provider: "Replicate (IDM-VTON)" }
+      ]
+    });
+  });
+  app2.post(
+    "/api/tryon/upload",
+    express.json({ limit: "8mb" }),
+    (req, res) => {
+      if (!enforceRateLimit(req, 20, 10 * 60 * 1e3)) {
+        return res.status(429).json({ error: "Too many uploads. Please wait a moment and try again." });
+      }
+      const { dataUrl, consentAccepted } = req.body || {};
+      if (consentAccepted !== true) {
+        return res.status(400).json({
+          error: "Please accept the temporary photo processing consent before uploading."
+        });
+      }
+      if (typeof dataUrl !== "string" || !dataUrl.startsWith("data:image/")) {
+        return res.status(400).json({ error: "Please upload a valid JPG, JPEG, PNG, or WebP photo." });
+      }
+      const match = dataUrl.match(/^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/=\s]+)$/i);
+      if (!match) {
+        return res.status(400).json({ error: "Unsupported format. Please use JPG, JPEG, PNG, or WebP." });
+      }
+      const buffer = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+      if (buffer.length === 0 || buffer.length > MAX_IMAGE_BYTES) {
+        return res.status(413).json({ error: "Photo must be smaller than 5 MB." });
+      }
+      const mimeType = detectImageMime(buffer);
+      if (!mimeType) {
+        return res.status(400).json({
+          error: "Unrecognized image file. Please select a valid JPG, PNG, or WebP photograph."
+        });
+      }
+      sweepExpiredVault();
+      evictOldestIfNeeded(photoVault, MAX_PHOTOS_IN_MEMORY);
+      const photoId = `vto_${crypto.randomBytes(12).toString("hex")}`;
+      const sessionToken = crypto.randomBytes(32).toString("hex");
+      const now = Date.now();
+      const expiresAt = now + PHOTO_TTL_MS;
+      photoVault.set(photoId, {
+        id: photoId,
+        tokenHash: hashToken(sessionToken),
+        buffer,
+        mimeType,
+        sizeBytes: buffer.length,
+        createdAt: now,
+        expiresAt
+      });
+      return res.status(201).json({
+        photoId,
+        sessionToken,
+        mimeType,
+        sizeBytes: buffer.length,
+        expiresAt: new Date(expiresAt).toISOString(),
+        ttlMinutes: Math.round(PHOTO_TTL_MS / 6e4)
+      });
+    }
+  );
+  app2.delete("/api/tryon/photo/:photoId", (req, res) => {
+    const photoId = req.params.photoId;
+    const stored = photoVault.get(photoId);
+    if (!stored) {
+      return res.json({ deleted: true });
+    }
+    if (!tokensMatch(extractCallerToken(req), stored.tokenHash)) {
+      return res.status(403).json({ error: "Unauthorized photo deletion request." });
+    }
+    photoVault.delete(photoId);
+    for (const [jobId, job] of jobVault.entries()) {
+      if (job.photoId === photoId) {
+        jobVault.delete(jobId);
+        activeDedupeMap.delete(`${job.photoId}:${job.productId}`);
+      }
+    }
+    return res.json({ deleted: true });
+  });
+  app2.post("/api/tryon/analyze", async (req, res) => {
+    if (!enforceRateLimit(req, 15, 10 * 60 * 1e3)) {
+      return res.status(429).json({ error: "Too many analysis requests. Please wait a minute." });
+    }
+    try {
+      const { photoId, consentAccepted, productTitle, productColor, productFabric, categoryName } = req.body || {};
+      if (consentAccepted !== true) {
+        return res.status(400).json({ error: "Photo processing consent is required." });
+      }
+      const stored = photoId ? photoVault.get(photoId) : void 0;
+      if (!stored || stored.expiresAt <= Date.now()) {
+        return res.status(404).json({ error: "Your session photo expired. Please upload it again." });
+      }
+      if (!tokensMatch(extractCallerToken(req), stored.tokenHash)) {
+        return res.status(403).json({ error: "Unauthorized session photo access." });
+      }
+      const ai = options.getGeminiClient();
+      const safeTitle = String(productTitle || "StylesIndia Ethnic Ensemble").slice(0, 140);
+      const safeColor = String(productColor || "").slice(0, 60);
+      const safeFabric = String(productFabric || "").slice(0, 180);
+      const safeCat = String(categoryName || "").slice(0, 80);
+      const interaction = await ai.interactions.create({
+        model: "gemini-helium",
+        input: [
+          {
+            type: "image",
+            mime_type: stored.mimeType,
+            data: stored.buffer.toString("base64")
+          },
+          {
+            type: "text",
+            text: `Inspect this customer photograph strictly for virtual ethnic-wear try-on readiness and give concise styling guidance for pairing them with the StylesIndia garment: "${safeTitle}" (${safeCat}, Color: ${safeColor || "as shown"}, Fabric: ${safeFabric || "silk/embroidered"}). Do NOT describe or guess sensitive personal traits, age, weight, or ethnicity. Return strictly valid JSON.`
+          }
+        ],
+        system_instruction: "You are a respectful, warm luxury Indian boutique stylist at StylesIndia. Focus only on photo framing/lighting/pose quality for virtual try-on and practical styling/draping advice for the chosen garment.",
+        generation_config: { thinking_level: "low" },
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema: {
+            type: "object",
+            properties: {
+              readinessScore: {
+                type: "string",
+                description: "One of: Ready, Good, Needs Better Framing"
+              },
+              framingNotes: {
+                type: "array",
+                items: { type: "string" },
+                description: "2-3 brief observations on framing, pose clarity, and lighting for try-on."
+              },
+              stylingTips: {
+                type: "array",
+                items: { type: "string" },
+                description: "3 concise styling tips for wearing this specific StylesIndia garment (drape, footwear, jewelry/accents)."
+              },
+              summary: {
+                type: "string",
+                description: "1 warm 1-2 sentence overall stylist note."
+              }
+            },
+            required: ["readinessScore", "framingNotes", "stylingTips", "summary"]
+          }
+        },
+        store: false
+      });
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        return res.status(502).json({ error: "AI styling check returned an empty response." });
+      }
+      const parsed = JSON.parse(rawText.replace(/^```json\s*/i, "").replace(/```\s*$/i, "").trim());
+      return res.json({
+        readinessScore: String(parsed.readinessScore || "Ready").slice(0, 40),
+        framingNotes: (Array.isArray(parsed.framingNotes) ? parsed.framingNotes : []).map((s) => String(s).trim().slice(0, 200)).slice(0, 4),
+        stylingTips: (Array.isArray(parsed.stylingTips) ? parsed.stylingTips : []).map((s) => String(s).trim().slice(0, 220)).slice(0, 4),
+        summary: String(parsed.summary || "").trim().slice(0, 320)
+      });
+    } catch (err) {
+      console.error("Try-on photo analysis error:", err);
+      const message = err instanceof Error ? err.message : "";
+      if (message.includes("GEMINI_API_KEY")) {
+        return res.status(503).json({ error: "GEMINI_API_KEY is not configured on the server." });
+      }
+      return res.status(500).json({ error: "Could not analyze photo right now. Please try again." });
+    }
+  });
+  app2.post("/api/tryon/generate", async (req, res) => {
+    if (!enforceRateLimit(req, 12, 10 * 60 * 1e3)) {
+      return res.status(429).json({
+        error: "Rate limit reached for Virtual Try-On. Please wait a minute before trying again."
+      });
+    }
+    const {
+      photoId,
+      consentAccepted,
+      productId,
+      productTitle,
+      productImage,
+      categorySlug,
+      productDescription
+    } = req.body || {};
+    if (consentAccepted !== true) {
+      return res.status(400).json({
+        error: "Please confirm your consent for private temporary photo processing."
+      });
+    }
+    if (!photoId || typeof photoId !== "string") {
+      return res.status(400).json({ error: "Please upload or capture your photo first." });
+    }
+    const stored = photoVault.get(photoId);
+    if (!stored || stored.expiresAt <= Date.now()) {
+      return res.status(404).json({
+        error: "Your temporary session photo has expired. Please upload it again."
+      });
+    }
+    if (!tokensMatch(extractCallerToken(req), stored.tokenHash)) {
+      return res.status(403).json({ error: "Unauthorized session photo access." });
+    }
+    const safeProductId = typeof productId === "string" ? productId.trim().slice(0, 128) : "";
+    const safeTitle = typeof productTitle === "string" ? productTitle.trim().slice(0, 160) : "StylesIndia Outfit";
+    const safeImage = typeof productImage === "string" ? productImage.trim().slice(0, 600) : "";
+    if (!safeProductId || !safeImage) {
+      return res.status(400).json({ error: "Please select a valid StylesIndia product to try on." });
+    }
+    const providerInfo = getConfiguredProvider();
+    if (!providerInfo.provider) {
+      return res.status(503).json({
+        configured: false,
+        error: "Virtual Try-On image generation requires an external AI try-on API key on the server. Add FASHN_API_KEY (recommended), FAL_KEY, or REPLICATE_API_TOKEN to Settings > Secrets (or your Hostinger .env) and restart the server.",
+        requiredEnvOptions: [
+          "FASHN_API_KEY",
+          "FAL_KEY",
+          "REPLICATE_API_TOKEN"
+        ]
+      });
+    }
+    const dedupeKey = `${photoId}:${safeProductId}`;
+    const existingJobId = activeDedupeMap.get(dedupeKey);
+    if (existingJobId) {
+      const existingJob = jobVault.get(existingJobId);
+      if (existingJob && (existingJob.status === "queued" || existingJob.status === "processing")) {
+        return res.status(202).json({
+          jobId: existingJob.id,
+          status: existingJob.status,
+          provider: existingJob.provider,
+          stageMessage: existingJob.stageMessage,
+          deduplicated: true
+        });
+      }
+    }
+    let garmentDataUrl;
+    try {
+      const resolved = await resolveProductImageToDataUrl(
+        safeImage,
+        options.baseDir,
+        options.uploadsDir
+      );
+      garmentDataUrl = resolved.dataUrl;
+    } catch (err) {
+      return res.status(400).json({
+        error: err instanceof Error ? err.message : "Unable to load the selected product image."
+      });
+    }
+    sweepExpiredVault();
+    evictOldestIfNeeded(jobVault, MAX_JOBS_IN_MEMORY);
+    const jobId = `job_${crypto.randomBytes(12).toString("hex")}`;
+    const now = Date.now();
+    const job = {
+      id: jobId,
+      photoId,
+      tokenHash: stored.tokenHash,
+      productId: safeProductId,
+      productTitle: safeTitle,
+      provider: providerInfo.provider,
+      status: "queued",
+      stageMessage: "Preparing your photograph and selected ensemble...",
+      createdAt: now,
+      updatedAt: now,
+      expiresAt: now + PHOTO_TTL_MS
+    };
+    jobVault.set(jobId, job);
+    activeDedupeMap.set(dedupeKey, jobId);
+    const personDataUrl = `data:${stored.mimeType};base64,${stored.buffer.toString("base64")}`;
+    const category = mapCategoryForProvider(String(categorySlug || ""));
+    const garmentDescription = String(productDescription || safeTitle).slice(0, 240);
+    void (async () => {
+      const updateStage = (msg) => {
+        const current = jobVault.get(jobId);
+        if (!current) return;
+        current.status = "processing";
+        current.stageMessage = msg;
+        current.updatedAt = Date.now();
+      };
+      try {
+        updateStage("Analyzing pose, body proportions & garment details...");
+        let result;
+        if (job.provider === "fashn") {
+          result = await runFashnTryOn({
+            personDataUrl,
+            garmentDataUrl,
+            category,
+            onStage: updateStage
+          });
+        } else if (job.provider === "fal") {
+          result = await runFalTryOn({
+            personDataUrl,
+            garmentDataUrl,
+            category,
+            onStage: updateStage
+          });
+        } else {
+          result = await runReplicateTryOn({
+            personDataUrl,
+            garmentDataUrl,
+            category,
+            garmentDescription,
+            onStage: updateStage
+          });
+        }
+        const current = jobVault.get(jobId);
+        if (current) {
+          current.status = "completed";
+          current.stageMessage = "Your virtual try-on is ready.";
+          current.resultDataUrl = result.dataUrl;
+          current.resultMimeType = result.mimeType;
+          current.updatedAt = Date.now();
+        }
+      } catch (err) {
+        console.error(`Virtual Try-On job ${jobId} (${job.provider}) failed:`, err);
+        const current = jobVault.get(jobId);
+        if (current) {
+          current.status = "failed";
+          current.stageMessage = "Generation failed.";
+          current.error = err instanceof Error && err.name === "AbortError" ? "Virtual try-on timed out. Please try again." : err instanceof Error ? err.message : "Virtual try-on failed. Please try again.";
+          current.updatedAt = Date.now();
+        }
+      } finally {
+        if (activeDedupeMap.get(dedupeKey) === jobId) {
+          activeDedupeMap.delete(dedupeKey);
+        }
+      }
+    })();
+    return res.status(202).json({
+      jobId,
+      status: job.status,
+      provider: job.provider,
+      providerLabel: providerInfo.labels[job.provider],
+      stageMessage: job.stageMessage
+    });
+  });
+  app2.get("/api/tryon/jobs/:jobId", (req, res) => {
+    const job = jobVault.get(req.params.jobId);
+    if (!job || job.expiresAt <= Date.now()) {
+      return res.status(404).json({ error: "Try-on job expired or was deleted." });
+    }
+    if (!tokensMatch(extractCallerToken(req), job.tokenHash)) {
+      return res.status(403).json({ error: "Unauthorized try-on job access." });
+    }
+    return res.json({
+      jobId: job.id,
+      status: job.status,
+      provider: job.provider,
+      productId: job.productId,
+      productTitle: job.productTitle,
+      stageMessage: job.stageMessage,
+      resultDataUrl: job.resultDataUrl,
+      resultMimeType: job.resultMimeType,
+      error: job.error,
+      expiresAt: new Date(job.expiresAt).toISOString()
+    });
+  });
+}
+
+// server.ts
 var __filename = fileURLToPath(import.meta.url);
-var __dirname = path.dirname(__filename);
-var localEnvPath = path.resolve(__dirname, ".env");
-if (fs.existsSync(localEnvPath)) {
+var __dirname = path2.dirname(__filename);
+var localEnvPath = path2.resolve(__dirname, ".env");
+if (fs2.existsSync(localEnvPath)) {
   dotenv.config({ path: localEnvPath });
 }
-var app = express();
+var app = express2();
 app.set("trust proxy", 1);
 app.use((req, _res, next) => {
   if (/^\/api\/api(\/|\?|$)/i.test(req.url)) {
@@ -22,10 +811,10 @@ app.use((req, _res, next) => {
   next();
 });
 app.use((req, res, next) => {
-  if (req.path === "/api/uploads/product-image") {
+  if (req.path === "/api/uploads/product-image" || req.path === "/api/tryon/upload") {
     return next();
   }
-  return express.json({ limit: "1mb" })(req, res, next);
+  return express2.json({ limit: "1mb" })(req, res, next);
 });
 var allowedOrigins = (process.env.ALLOWED_ORIGINS || "").split(",").map((o) => o.trim()).filter(Boolean);
 if (allowedOrigins.length > 0) {
@@ -34,8 +823,8 @@ if (allowedOrigins.length > 0) {
     if (origin && allowedOrigins.includes(origin)) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
-      res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization");
+      res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type,Authorization,X-TryOn-Token");
     }
     if (req.method === "OPTIONS") {
       return res.sendStatus(204);
@@ -43,15 +832,15 @@ if (allowedOrigins.length > 0) {
     next();
   });
 }
-var SANDBOX_SIGNING_SECRET = crypto.randomBytes(32).toString("hex");
+var SANDBOX_SIGNING_SECRET = crypto2.randomBytes(32).toString("hex");
 function resolveFirebaseProjectId() {
   if (process.env.FIREBASE_PROJECT_ID?.trim()) {
     return process.env.FIREBASE_PROJECT_ID.trim();
   }
   try {
-    const cfgPath = path.resolve(__dirname, "firebase-applet-config.json");
-    if (fs.existsSync(cfgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    const cfgPath = path2.resolve(__dirname, "firebase-applet-config.json");
+    if (fs2.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs2.readFileSync(cfgPath, "utf8"));
       if (parsed.projectId) return parsed.projectId;
     }
   } catch (err) {
@@ -63,11 +852,11 @@ var FIREBASE_PROJECT_ID = resolveFirebaseProjectId();
 var ADMIN_EMAILS = new Set(
   (process.env.ADMIN_EMAILS || "somyaj181@gmail.com").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean)
 );
-var UPLOADS_DIR = process.env.UPLOADS_DIR ? path.resolve(process.env.UPLOADS_DIR) : path.resolve(__dirname, "uploads");
-fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+var UPLOADS_DIR = process.env.UPLOADS_DIR ? path2.resolve(process.env.UPLOADS_DIR) : path2.resolve(__dirname, "uploads");
+fs2.mkdirSync(UPLOADS_DIR, { recursive: true });
 app.use(
   "/uploads",
-  express.static(UPLOADS_DIR, {
+  express2.static(UPLOADS_DIR, {
     maxAge: "30d",
     immutable: true,
     dotfiles: "deny",
@@ -122,7 +911,7 @@ async function verifyAdminBearerToken(authHeader) {
   const certs = await getFirebasePublicCerts();
   const certPem = certs[header.kid];
   if (!certPem) return null;
-  const verifier = crypto.createVerify("RSA-SHA256");
+  const verifier = crypto2.createVerify("RSA-SHA256");
   verifier.update(`${headerB64}.${payloadB64}`);
   verifier.end();
   const validSig = verifier.verify(certPem, base64UrlDecode(sigB64));
@@ -165,7 +954,16 @@ app.get("/api/health", (_req, res) => {
     service: "StylesIndia",
     assistantConfigured: aiReady,
     blogApiEnabled: true,
-    routes: ["/api/chat", "/api/blog/generate", "/api/blog/regenerate-title"]
+    tryOnApiEnabled: true,
+    routes: [
+      "/api/chat",
+      "/api/blog/generate",
+      "/api/blog/regenerate-title",
+      "/api/tryon/status",
+      "/api/tryon/upload",
+      "/api/tryon/analyze",
+      "/api/tryon/generate"
+    ]
   });
 });
 function getHttpStatusFromError(err) {
@@ -180,7 +978,7 @@ function getHttpStatusFromError(err) {
   }
   return void 0;
 }
-async function sleep(ms) {
+async function sleep2(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 app.post("/api/chat", async (req, res) => {
@@ -276,7 +1074,7 @@ ${orderContext || "No active orders shared in this session."}`;
         if (!isTransient || attempt === maxAttempts) {
           throw err;
         }
-        await sleep(500 * attempt);
+        await sleep2(500 * attempt);
       }
     }
     const reply = interaction?.output_text?.trim();
@@ -354,8 +1152,8 @@ app.post("/api/payments/razorpay/create-order", async (req, res) => {
         currency: rzpData.currency
       });
     }
-    const orderId = `order_SI${crypto.randomBytes(6).toString("hex")}`;
-    const sandboxToken = crypto.createHmac("sha256", SANDBOX_SIGNING_SECRET).update(`${orderId}|${amountPaise}`).digest("hex");
+    const orderId = `order_SI${crypto2.randomBytes(6).toString("hex")}`;
+    const sandboxToken = crypto2.createHmac("sha256", SANDBOX_SIGNING_SECRET).update(`${orderId}|${amountPaise}`).digest("hex");
     return res.json({
       mode: "sandbox",
       orderId,
@@ -379,10 +1177,10 @@ app.post("/api/payments/razorpay/verify", (req, res) => {
       if (!paymentId || !signature) {
         return res.status(400).json({ error: "Missing Razorpay payment signature." });
       }
-      const expected = crypto.createHmac("sha256", keySecret).update(`${orderId}|${paymentId}`).digest("hex");
+      const expected = crypto2.createHmac("sha256", keySecret).update(`${orderId}|${paymentId}`).digest("hex");
       const expectedBuf = Buffer.from(expected, "utf8");
       const actualBuf = Buffer.from(signature, "utf8");
-      if (expectedBuf.length !== actualBuf.length || !crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+      if (expectedBuf.length !== actualBuf.length || !crypto2.timingSafeEqual(expectedBuf, actualBuf)) {
         return res.status(400).json({ verified: false, error: "Payment signature verification failed." });
       }
       return res.json({ verified: true, orderId, paymentId });
@@ -390,13 +1188,13 @@ app.post("/api/payments/razorpay/verify", (req, res) => {
     if (typeof amount !== "number" || !sandboxToken || typeof sandboxToken !== "string") {
       return res.status(400).json({ verified: false, error: "Invalid payment verification payload." });
     }
-    const expectedToken = crypto.createHmac("sha256", SANDBOX_SIGNING_SECRET).update(`${orderId}|${amount}`).digest("hex");
+    const expectedToken = crypto2.createHmac("sha256", SANDBOX_SIGNING_SECRET).update(`${orderId}|${amount}`).digest("hex");
     const expBuf = Buffer.from(expectedToken, "utf8");
     const actBuf = Buffer.from(sandboxToken, "utf8");
-    if (expBuf.length !== actBuf.length || !crypto.timingSafeEqual(expBuf, actBuf)) {
+    if (expBuf.length !== actBuf.length || !crypto2.timingSafeEqual(expBuf, actBuf)) {
       return res.status(400).json({ verified: false, error: "Payment token verification failed." });
     }
-    const verifiedPaymentId = `pay_SI${crypto.randomBytes(6).toString("hex")}`;
+    const verifiedPaymentId = `pay_SI${crypto2.randomBytes(6).toString("hex")}`;
     return res.json({
       verified: true,
       orderId,
@@ -409,7 +1207,7 @@ app.post("/api/payments/razorpay/verify", (req, res) => {
 });
 app.post(
   "/api/uploads/product-image",
-  express.json({ limit: "8mb" }),
+  express2.json({ limit: "8mb" }),
   async (req, res) => {
     try {
       const adminUser = await verifyAdminBearerToken(req.headers.authorization);
@@ -433,9 +1231,9 @@ app.post(
       if (!ext) {
         return res.status(400).json({ error: "Invalid image file signature. Use a valid JPG, PNG, or WebP." });
       }
-      const safeName = `prod_${Date.now()}_${crypto.randomBytes(6).toString("hex")}.${ext}`;
-      const targetPath = path.join(UPLOADS_DIR, safeName);
-      await fs.promises.writeFile(targetPath, fileBuffer);
+      const safeName = `prod_${Date.now()}_${crypto2.randomBytes(6).toString("hex")}.${ext}`;
+      const targetPath = path2.join(UPLOADS_DIR, safeName);
+      await fs2.promises.writeFile(targetPath, fileBuffer);
       return res.status(201).json({
         url: `/uploads/${safeName}`,
         filename: safeName,
@@ -730,9 +1528,9 @@ function resolveFirestoreDatabaseId() {
     return process.env.FIREBASE_DATABASE_ID.trim();
   }
   try {
-    const cfgPath = path.resolve(__dirname, "firebase-applet-config.json");
-    if (fs.existsSync(cfgPath)) {
-      const parsed = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+    const cfgPath = path2.resolve(__dirname, "firebase-applet-config.json");
+    if (fs2.existsSync(cfgPath)) {
+      const parsed = JSON.parse(fs2.readFileSync(cfgPath, "utf8"));
       if (parsed.firestoreDatabaseId) return parsed.firestoreDatabaseId;
     }
   } catch {
@@ -852,7 +1650,7 @@ Content Requirements:
         const errStatus = getHttpStatusFromError(err);
         const isTransient = errStatus === 429 || errStatus === 502 || errStatus === 503 || errStatus === 504;
         if (!isTransient || attempt === maxAttempts) throw err;
-        await sleep(600 * attempt);
+        await sleep2(600 * attempt);
       }
     }
     const rawJson = interaction?.output_text?.trim();
@@ -1037,6 +1835,11 @@ ${urls.map(
   res.setHeader("Cache-Control", "public, max-age=300");
   return res.send(xml);
 });
+mountVirtualTryOnRoutes(app, {
+  baseDir: __dirname,
+  uploadsDir: UPLOADS_DIR,
+  getGeminiClient
+});
 app.all("/api/*", (req, res) => {
   res.status(404).json({
     error: `API endpoint not found (${req.method} ${req.path}). Please ensure the latest server.js build is deployed and restarted.`,
@@ -1056,9 +1859,9 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(__dirname, "dist");
+    const distPath = path2.resolve(__dirname, "dist");
     app.use(
-      express.static(distPath, {
+      express2.static(distPath, {
         maxAge: "7d",
         setHeaders(res, filePath) {
           if (filePath.endsWith(".html")) {
@@ -1070,7 +1873,7 @@ async function startServer() {
     );
     app.get("*", (_req, res) => {
       res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-      res.sendFile(path.join(distPath, "index.html"));
+      res.sendFile(path2.join(distPath, "index.html"));
     });
   }
   app.listen(PORT, "0.0.0.0", () => {
