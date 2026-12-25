@@ -384,6 +384,28 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidPageContent(data) {
+      return data.keys().hasAll(['pageKey', 'updatedAt']) &&
+      data.keys().hasOnly([
+        'pageKey', 'eyebrow', 'headline', 'subheadline', 'body',
+        'primaryCtaLabel', 'secondaryCtaLabel', 'images', 'highlights',
+        'items', 'tiers', 'extras', 'updatedAt'
+      ]) &&
+      data.pageKey in ['wholesale', 'about', 'contact', 'home', 'faqs', 'policies'] &&
+      isOptionalString(data, 'eyebrow', 120) &&
+      isOptionalString(data, 'headline', 220) &&
+      isOptionalString(data, 'subheadline', 800) &&
+      isOptionalString(data, 'body', 4000) &&
+      isOptionalString(data, 'primaryCtaLabel', 80) &&
+      isOptionalString(data, 'secondaryCtaLabel', 80) &&
+      (!('images' in data) || isStringList(data.images, 4)) &&
+      (!('highlights' in data) || isStringList(data.highlights, 8)) &&
+      (!('items' in data) || (data.items is list && data.items.size() <= 30 && (data.items.size() == 0 || data.items[0] is map))) &&
+      (!('tiers' in data) || (data.tiers is list && data.tiers.size() <= 6 && (data.tiers.size() == 0 || data.tiers[0] is map))) &&
+      (!('extras' in data) || (data.extras is map && data.extras.size() <= 24)) &&
+      data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Admins registry: Admin-only read/write
@@ -589,6 +611,15 @@ service cloud.firestore {
       allow create: if isValidId(blogId) && isValidBlog(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time && isAdmin();
       allow update: if isValidId(blogId) && isValidBlog(incoming()) && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && isAdmin();
       allow delete: if isValidId(blogId) && isAdmin();
+    }
+
+    // Page Content: Public storefront read, Admin-only write
+    match /pageContent/{pageId} {
+      allow get: if isValidId(pageId);
+      allow list: if true;
+      allow create: if isValidId(pageId) && isValidPageContent(incoming()) && incoming().pageKey == pageId && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isValidId(pageId) && isValidPageContent(incoming()) && incoming().pageKey == pageId && incoming().updatedAt == request.time && isAdmin();
+      allow delete: if isValidId(pageId) && isAdmin();
     }
   }
 }

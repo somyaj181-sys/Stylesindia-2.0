@@ -286,3 +286,46 @@ export interface BlogPost {
   updatedAt?: unknown;
 }
 
+export type PageContentKey =
+  | 'wholesale'
+  | 'about'
+  | 'contact'
+  | 'home'
+  | 'faqs'
+  | 'policies';
+
+export interface PageContentItem {
+  id: string;
+  eyebrow?: string;
+  category?: string;
+  title: string;
+  body: string;
+}
+
+export interface WholesaleTierContent {
+  id: string;
+  name: string;
+  moq: string;
+  description: string;
+  perks: string[];
+  ctaLabel: string;
+  highlight?: boolean;
+}
+
+export interface PageContentDoc {
+  pageKey: PageContentKey;
+  eyebrow?: string;
+  headline?: string;
+  subheadline?: string;
+  body?: string;
+  primaryCtaLabel?: string;
+  secondaryCtaLabel?: string;
+  images?: string[];
+  highlights?: string[];
+  items?: PageContentItem[];
+  tiers?: WholesaleTierContent[];
+  extras?: Record<string, string>;
+  updatedAt?: unknown;
+}
+
+export type PageContentMap = Record<PageContentKey, PageContentDoc>;

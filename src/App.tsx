@@ -16,6 +16,7 @@ import { StyleProfilePage } from './pages/StyleProfilePage';
 import { CartPage, CheckoutPage, OrderConfirmationPage } from './pages/CartCheckoutPages';
 import { AccountPage, OrdersPage, TrackOrderPage, WishlistPage } from './pages/AccountOrdersPages';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { EditContentPage } from './pages/EditContentPage';
 import { BlogDetailPage, BlogHomePage } from './pages/BlogPages';
 import { WholesalePage } from './pages/WholesalePage';
 import {
@@ -120,6 +121,7 @@ function StylesIndiaShell() {
       '/cookie-policy': 'Cookie Policy — StylesIndia',
       '/blog': 'The StylesIndia Journal — Ethnic Fashion Trends & Guides',
       '/wholesale': 'Wholesale & Bulk Orders — StylesIndia B2B Partnerships',
+      '/edit-content': 'Edit Page Content — StylesIndia',
       '/admin': 'Admin Dashboard — StylesIndia',
     };
     if (route.path.startsWith('/blog/')) {
@@ -184,11 +186,11 @@ function StylesIndiaShell() {
     if (path === '/contact') return <ContactUsPage onNavigate={navigate} />;
     if (path === '/support') return <CustomerSupportPage />;
     if (path === '/faqs') return <FaqPage onNavigate={navigate} />;
-    if (path === '/privacy-policy') return <PolicyPage slug="privacy" />;
-    if (path === '/terms') return <PolicyPage slug="terms" />;
-    if (path === '/return-refund-policy') return <PolicyPage slug="returns" />;
-    if (path === '/shipping-policy') return <PolicyPage slug="shipping" />;
-    if (path === '/cookie-policy') return <PolicyPage slug="cookies" />;
+    if (path === '/privacy-policy') return <PolicyPage slug="privacy" onNavigate={navigate} />;
+    if (path === '/terms') return <PolicyPage slug="terms" onNavigate={navigate} />;
+    if (path === '/return-refund-policy') return <PolicyPage slug="returns" onNavigate={navigate} />;
+    if (path === '/shipping-policy') return <PolicyPage slug="shipping" onNavigate={navigate} />;
+    if (path === '/cookie-policy') return <PolicyPage slug="cookies" onNavigate={navigate} />;
     if (path === '/blog') {
       return (
         <BlogHomePage
@@ -203,6 +205,14 @@ function StylesIndiaShell() {
       return <BlogDetailPage slug={slug} onNavigate={navigate} />;
     }
     if (path === '/wholesale') return <WholesalePage onNavigate={navigate} />;
+    if (path === '/edit-content') {
+      return (
+        <EditContentPage
+          onNavigate={navigate}
+          initialPage={params.get('page') || undefined}
+        />
+      );
+    }
     if (path === '/admin') {
       return (
         <AdminDashboardPage

@@ -319,6 +319,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "slug", "excerpt", "content", "featuredImage", "category", "seoTitle", "seoDescription", "focusKeyword", "author", "readingTimeMinutes", "isFeatured", "status", "createdAt", "updatedAt"]
+    },
+    "PageContent": {
+      "title": "PageContent",
+      "description": "Admin-editable storefront page content for Wholesale, About, Contact, Home, FAQs, and Policies.",
+      "type": "object",
+      "properties": {
+        "pageKey": { "type": "string", "enum": ["wholesale", "about", "contact", "home", "faqs", "policies"] },
+        "eyebrow": { "type": "string", "maxLength": 120 },
+        "headline": { "type": "string", "maxLength": 220 },
+        "subheadline": { "type": "string", "maxLength": 800 },
+        "body": { "type": "string", "maxLength": 4000 },
+        "primaryCtaLabel": { "type": "string", "maxLength": 80 },
+        "secondaryCtaLabel": { "type": "string", "maxLength": 80 },
+        "images": { "type": "array", "description": "Up to 4 page image URLs" },
+        "highlights": { "type": "array", "description": "Up to 8 short highlight bullet lines" },
+        "items": { "type": "array", "description": "Up to 30 structured content items (steps, pillars, FAQs, policy sections)" },
+        "tiers": { "type": "array", "description": "Up to 6 wholesale order tier cards" },
+        "extras": { "type": "object", "description": "Up to 24 keyed supplementary copy fields" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pageKey", "updatedAt"]
     }
   },
   "firestore": {
@@ -381,6 +402,10 @@
     "/blogs/{blogId}": {
       "schema": { "$ref": "#/entities/BlogPost" },
       "description": "Published blogs publicly readable; drafts and all mutations strictly admin-only."
+    },
+    "/pageContent/{pageId}": {
+      "schema": { "$ref": "#/entities/PageContent" },
+      "description": "Publicly readable per-page editable content (wholesale, about, contact, home, faqs, policies); admin-only mutations."
     }
   }
 }

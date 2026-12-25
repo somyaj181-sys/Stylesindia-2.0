@@ -27,12 +27,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     categories,
     isAdmin,
     siteSettings,
+    pageContent,
     styleProfile,
     cart,
     wishlist,
     recentlyViewedIds,
     subscribeNewsletter,
   } = useStore();
+  const homeContent = pageContent.home;
+  const homeExtras = homeContent.extras || {};
 
   const [showcaseTab, setShowcaseTab] = useState<ShowcaseTab>('trending');
   const [newsletterEmail, setNewsletterEmail] = useState('');
@@ -77,8 +80,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       {/* 1. Editorial Hero Banner */}
       <section className="relative w-full min-h-[540px] lg:min-h-[640px] flex items-end overflow-hidden bg-[#2C1E18]">
         <SmartImage
-          src={HERO_BANNER_IMAGE}
-          alt="StylesIndia heritage ethnic wear campaign featuring ivory Chanderi silk unstitched suit and royal maroon kids Jodhpuri suit"
+          src={homeContent.images?.[0] || HERO_BANNER_IMAGE}
+          alt={
+            homeExtras.heroImageAlt ||
+            'StylesIndia heritage ethnic wear campaign featuring ivory Chanderi silk unstitched suit and royal maroon kids Jodhpuri suit'
+          }
           fallbackTitle="StylesIndia Couture"
           className="absolute inset-0 w-full h-full object-cover object-center atelier-hero-zoom"
         />
@@ -88,7 +94,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           {isAdmin && (
             <button
               type="button"
-              onClick={() => onNavigate('/admin?tab=settings')}
+              onClick={() => onNavigate('/edit-content?page=home')}
               className="mb-4 px-3.5 py-1.5 bg-[#FAF7F2]/95 text-[#2C1E18] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-white transition-colors"
             >
               <Edit3 className="w-3.5 h-3.5 text-[#7A2331]" />
@@ -131,7 +137,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
                 onClick={() => onNavigate('/shop')}
                 className="atelier-cta-sheen px-7 py-3.5 bg-[#7A2331] text-white text-sm font-medium tracking-wide hover:bg-[#5F1924] transition-colors inline-flex items-center gap-2 whitespace-nowrap group"
               >
-                <span>Shop Now</span>
+                <span>{homeContent.primaryCtaLabel || 'Shop Now'}</span>
                 <ArrowRight className="w-4 h-4 transition-transform duration-300 group-hover:translate-x-1" />
               </button>
               <button
@@ -152,9 +158,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
         <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
-            <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">Signature Collections</p>
+            <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">
+              {homeExtras.categoriesEyebrow || 'Signature Collections'}
+            </p>
             <h2 className="font-serif text-3xl sm:text-4xl text-[#2C1E18]">
-              Crafted for Every Family Celebration
+              {homeExtras.categoriesHeadline || 'Crafted for Every Family Celebration'}
             </h2>
           </div>
           <button
@@ -221,9 +229,11 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
           <ScrollReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10">
             <div>
-              <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">Atelier Edit</p>
+              <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">
+                {homeExtras.showcaseEyebrow || 'Atelier Edit'}
+              </p>
               <h2 className="font-serif text-3xl sm:text-4xl text-[#2C1E18]">
-                Most Sought-After Pieces
+                {homeExtras.showcaseHeadline || 'Most Sought-After Pieces'}
               </h2>
             </div>
 
@@ -280,10 +290,12 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
         <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
             <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">
-              {styleProfile?.quizCompleted ? 'Personalized to Your Style Profile' : 'Tailored Curation'}
+              {styleProfile?.quizCompleted
+                ? 'Personalized to Your Style Profile'
+                : homeExtras.recsEyebrow || 'Tailored Curation'}
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl text-[#2C1E18]">
-              Picked for Your Style
+              {homeExtras.recsHeadline || 'Picked for Your Style'}
             </h2>
             <p className="text-sm text-[#6B584C] mt-2 max-w-2xl">
               {styleProfile?.quizCompleted
@@ -345,13 +357,15 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           <ScrollReveal>
           <div className="bg-[#FAF7F2] border border-[#E6DCCE] p-8 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="max-w-xl">
-              <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">The StylesIndia Journal</p>
+              <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">
+                {homeExtras.newsletterEyebrow || 'The StylesIndia Journal'}
+              </p>
               <h3 className="font-serif text-2xl sm:text-3xl text-[#2C1E18] mb-2">
-                Receive Seasonal Loom Previews &amp; Private Invitations
+                {homeExtras.newsletterHeadline || 'Receive Seasonal Loom Previews & Private Invitations'}
               </h3>
               <p className="text-sm text-[#6B584C]">
-                Be the first to view limited-run Chanderi weaves, festive Kids’ Jodhpuri edits, and
-                subscriber-only offers.
+                {homeExtras.newsletterSubheadline ||
+                  'Be the first to view limited-run Chanderi weaves, festive Kids’ Jodhpuri edits, and subscriber-only offers.'}
               </p>
             </div>
 

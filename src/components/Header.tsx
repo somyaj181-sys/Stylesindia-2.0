@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ChevronDown,
+  Edit3,
   Heart,
   Menu,
   Search,
@@ -311,15 +312,26 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
             </button>
 
             {isAdmin && (
-              <button
-                type="button"
-                onClick={() => navGo('/admin')}
-                aria-label="Admin Dashboard"
-                className="hidden sm:flex h-10 px-2.5 items-center gap-1.5 text-xs font-medium text-[#7A2331] hover:text-[#5F1924] transition-colors whitespace-nowrap"
-              >
-                <Shield className="w-4 h-4" />
-                <span>Admin</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => navGo('/edit-content')}
+                  aria-label="Edit Content"
+                  className="hidden xl:flex h-10 px-2.5 items-center gap-1.5 text-xs font-medium text-[#2C1E18] hover:text-[#7A2331] transition-colors whitespace-nowrap"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit Content</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navGo('/admin')}
+                  aria-label="Admin Dashboard"
+                  className="hidden sm:flex h-10 px-2.5 items-center gap-1.5 text-xs font-medium text-[#7A2331] hover:text-[#5F1924] transition-colors whitespace-nowrap"
+                >
+                  <Shield className="w-4 h-4" />
+                  <span>Admin</span>
+                </button>
+              </>
             )}
 
             <button
@@ -397,13 +409,22 @@ export const Header: React.FC<HeaderProps> = ({ currentPath, onNavigate }) => {
                 </button>
               ))}
               {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => navGo('/admin')}
-                  className="text-left py-2 font-medium text-[#7A2331]"
-                >
-                  Admin Dashboard
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => navGo('/edit-content')}
+                    className="text-left py-2 border-b border-[#E6DCCE]/60 font-medium text-[#7A2331]"
+                  >
+                    Edit Page Content
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navGo('/admin')}
+                    className="text-left py-2 font-medium text-[#7A2331]"
+                  >
+                    Admin Dashboard
+                  </button>
+                </>
               )}
             </div>
           </div>

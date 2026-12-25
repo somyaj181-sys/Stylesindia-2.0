@@ -35,6 +35,11 @@ import {
 } from '../data/seedCatalog';
 import { SEED_BLOGS, estimateReadingTime, slugifyBlog } from '../data/seedBlogs';
 import {
+  DEFAULT_PAGE_CONTENT,
+  PAGE_CONTENT_KEYS,
+  mergePageContent,
+} from '../data/defaultPageContent';
+import {
   BlogPost,
   CartItem,
   Category,
@@ -43,6 +48,9 @@ import {
   Order,
   OrderItemSummary,
   OrderStatus,
+  PageContentDoc,
+  PageContentKey,
+  PageContentMap,
   PaymentMethod,
   Product,
   Review,
@@ -71,6 +79,7 @@ interface StoreContextValue {
   categories: Category[];
   coupons: Coupon[];
   siteSettings: SiteSettings;
+  pageContent: PageContentMap;
   reviews: Review[];
   catalogSyncedToDb: boolean;
   seedDatabaseCatalog: () => Promise<void>;
@@ -161,6 +170,8 @@ interface StoreContextValue {
   adminDeleteCoupon: (couponId: string) => Promise<void>;
   adminModerateReview: (reviewId: string, status: 'published' | 'hidden') => Promise<void>;
   adminSaveSiteSettings: (settings: SiteSettings) => Promise<void>;
+  adminSavePageContent: (pageKey: PageContentKey, content: Partial<PageContentDoc>) => Promise<void>;
+  adminResetPageContent: (pageKey: PageContentKey) => Promise<void>;
   adminSaveBlog: (blog: Omit<BlogPost, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<BlogPost>;
   adminDeleteBlog: (blogId: string) => Promise<void>;
   adminSeedBlogs: () => Promise<void>;
@@ -207,6 +218,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [dbCategories, setDbCategories] = useState<Category[]>([]);
   const [dbCoupons, setDbCoupons] = useState<Coupon[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [pageContent, setPageContent] = useState<PageContentMap>(DEFAULT_PAGE_CONTENT);
   const [reviews, setReviews] = useState<Review[]>([]);
 
   const [guestCart, setGuestCart] = useState<CartItem[]>(() => readJsonStorage(GUEST_CART_KEY, []));
@@ -345,6 +357,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (err) => console.error('Settings listener error:', err)
     );
 
+    const unsubPageContent = onSnapshot(
+      collection(db, 'pageContent'),
+      (snap) => {
+        const next: PageContentMap = { ...DEFAULT_PAGE_CONTENT };
+        snap.docs.forEach((d) => {
+          const key = d.id as PageContentKey;
+          if (PAGE_CONTENT_KEYS.includes(key)) {
+            next[key] = mergePageContent(key, d.data() as Partial<PageContentDoc>);
+          }
+        });
+        setPageContent(next);
+      },
+      (err) => console.error('Page content listener error:', err)
+    );
+
     const unsubBlogs = onSnapshot(
       query(collection(db, 'blogs'), where('status', '==', 'published')),
       (snap) => {
@@ -362,6 +389,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unsubCoupons();
       unsubReviews();
       unsubSettings();
+      unsubPageContent();
       unsubBlogs();
     };
   }, []);
@@ -1482,6 +1510,93 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [isAdmin, notify]
   );
 
+  const adminSavePageContent = useCallback(
+    async (pageKey: PageContentKey, content: Partial<PageContentDoc>) => {
+      if (!isAdmin) return;
+      const cleanImages = (content.images || [])
+        .map((u) => (u || '').trim().slice(0, 500))
+        .filter(Boolean)
+        .slice(0, 4);
+      const cleanHighlights = (content.highlights || [])
+        .map((h) => (h || '').trim().slice(0, 200))
+        .filter(Boolean)
+        .slice(0, 8);
+      const cleanItems = (content.items || [])
+        .slice(0, 30)
+        .map((item, idx) => ({
+          id: (item.id || `item-${idx + 1}`).trim().slice(0, 80),
+          eyebrow: (item.eyebrow || '').trim().slice(0, 60),
+          category: (item.category || '').trim().slice(0, 80),
+          title: (item.title || '').trim().slice(0, 240),
+          body: (item.body || '').trim().slice(0, 2000),
+        }));
+      const cleanTiers = (content.tiers || [])
+        .slice(0, 6)
+        .map((tier, idx) => ({
+          id: (tier.id || `tier-${idx + 1}`).trim().slice(0, 80),
+          name: (tier.name || '').trim().slice(0, 100),
+          moq: (tier.moq || '').trim().slice(0, 60),
+          description: (tier.description || '').trim().slice(0, 400),
+          perks: (tier.perks || [])
+            .map((p) => (p || '').trim().slice(0, 160))
+            .filter(Boolean)
+            .slice(0, 8),
+          ctaLabel: (tier.ctaLabel || '').trim().slice(0, 80),
+          highlight: Boolean(tier.highlight),
+        }));
+      const cleanExtras: Record<string, string> = {};
+      if (content.extras && typeof content.extras === 'object') {
+        Object.entries(content.extras)
+          .slice(0, 24)
+          .forEach(([k, v]) => {
+            const safeKey = k.trim().slice(0, 60);
+            if (safeKey) cleanExtras[safeKey] = String(v ?? '').trim().slice(0, 800);
+          });
+      }
+
+      const payload: Record<string, unknown> = {
+        pageKey,
+        eyebrow: (content.eyebrow || '').trim().slice(0, 120),
+        headline: (content.headline || '').trim().slice(0, 220),
+        subheadline: (content.subheadline || '').trim().slice(0, 800),
+        body: (content.body || '').trim().slice(0, 4000),
+        primaryCtaLabel: (content.primaryCtaLabel || '').trim().slice(0, 80),
+        secondaryCtaLabel: (content.secondaryCtaLabel || '').trim().slice(0, 80),
+        images: cleanImages,
+        highlights: cleanHighlights,
+        items: cleanItems,
+        tiers: cleanTiers,
+        extras: cleanExtras,
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        await setDoc(doc(db, 'pageContent', pageKey), payload);
+        notify('Page content saved and live.', 'success');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, `pageContent/${pageKey}`);
+      }
+    },
+    [isAdmin, notify]
+  );
+
+  const adminResetPageContent = useCallback(
+    async (pageKey: PageContentKey) => {
+      if (!isAdmin) return;
+      try {
+        await deleteDoc(doc(db, 'pageContent', pageKey));
+        setPageContent((prev) => ({
+          ...prev,
+          [pageKey]: DEFAULT_PAGE_CONTENT[pageKey],
+        }));
+        notify('Page restored to default content.', 'info');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.DELETE, `pageContent/${pageKey}`);
+      }
+    },
+    [isAdmin, notify]
+  );
+
   const adminSaveBlog: StoreContextValue['adminSaveBlog'] = useCallback(
     async (blog) => {
       if (!isAdmin) throw new Error('Administrator access required.');
@@ -1610,6 +1725,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       categories,
       coupons,
       siteSettings,
+      pageContent,
       reviews,
       catalogSyncedToDb,
       seedDatabaseCatalog,
@@ -1655,6 +1771,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminDeleteCoupon,
       adminModerateReview,
       adminSaveSiteSettings,
+      adminSavePageContent,
+      adminResetPageContent,
       adminSaveBlog,
       adminDeleteBlog,
       adminSeedBlogs,
@@ -1683,6 +1801,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       categories,
       coupons,
       siteSettings,
+      pageContent,
       reviews,
       catalogSyncedToDb,
       seedDatabaseCatalog,
@@ -1728,6 +1847,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminDeleteCoupon,
       adminModerateReview,
       adminSaveSiteSettings,
+      adminSavePageContent,
+      adminResetPageContent,
       adminSaveBlog,
       adminDeleteBlog,
       adminSeedBlogs,

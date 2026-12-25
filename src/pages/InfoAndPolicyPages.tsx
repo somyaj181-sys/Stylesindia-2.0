@@ -6,22 +6,27 @@ import { SmartImage } from '../components/SmartImage';
 import { SupportTicketForm } from '../components/AssistantAndSupportWidgets';
 
 export const AboutUsPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
-  const { siteSettings, isAdmin } = useStore();
-  const paragraphs = (siteSettings.aboutBody || '')
+  const { siteSettings, pageContent, isAdmin } = useStore();
+  const content = pageContent.about;
+  const rawBody = content.body || siteSettings.aboutBody || '';
+  const paragraphs = rawBody
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean);
+  const pillars = content.items || [];
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-14">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
         <div className="lg:col-span-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs tracking-[0.2em] text-[#B89352]">Our Heritage</p>
+            <p className="text-xs tracking-[0.2em] text-[#B89352]">
+              {content.eyebrow || 'Our Heritage'}
+            </p>
             {isAdmin && (
               <button
                 type="button"
-                onClick={() => onNavigate('/admin?tab=settings')}
+                onClick={() => onNavigate('/edit-content?page=about')}
                 className="px-3 py-1.5 border border-[#7A2331]/40 text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors"
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -30,7 +35,9 @@ export const AboutUsPage: React.FC<{ onNavigate: (path: string) => void }> = ({ 
             )}
           </div>
           <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18] leading-tight">
-            {siteSettings.aboutHeadline || 'Weaving India’s Living Craft Into Family Heirloom Wear'}
+            {content.headline ||
+              siteSettings.aboutHeadline ||
+              'Weaving India’s Living Craft Into Family Heirloom Wear'}
           </h1>
           {paragraphs.length > 0 ? (
             paragraphs.map((para, i) => (
@@ -49,45 +56,35 @@ export const AboutUsPage: React.FC<{ onNavigate: (path: string) => void }> = ({ 
             onClick={() => onNavigate('/shop')}
             className="px-6 py-3 bg-[#7A2331] text-white text-xs font-medium hover:bg-[#5F1924]"
           >
-            Explore Our Collections
+            {content.primaryCtaLabel || 'Explore Our Collections'}
           </button>
         </div>
         <div className="lg:col-span-6 aspect-[4/3] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden">
           <SmartImage
-            src={HERO_BANNER_IMAGE}
-            alt="StylesIndia Heritage Atelier"
+            src={content.images?.[0] || HERO_BANNER_IMAGE}
+            alt={content.extras?.heroImageAlt || 'StylesIndia Heritage Atelier'}
             className="w-full h-full object-cover"
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 border-t border-[#E6DCCE] pt-12">
-        {[
-          {
-            title: '01. Jaipur Zardozi & Gota Patti',
-            desc: 'Hand-knotted metallic dabka, resham florals, and fine gota patti borders crafted in small batches on breathable Chanderi and raw silk.',
-          },
-          {
-            title: '02. Banarasi & Lucknowi Looms',
-            desc: 'Authentic katan silk floral jaals from Varanasi and shadow-work chikankari on pure georgette and mulmul from Lucknow.',
-          },
-          {
-            title: '03. Child-First Royal Tailoring',
-            desc: 'Every Kids’ Jodhpuri bandhgala features zero-itch cotton mulmul lining, rounded collar edges, and adjustable waist trousers.',
-          },
-        ].map((pillar) => (
-          <div key={pillar.title} className="bg-[#FBF9F5] border border-[#E6DCCE] p-7 space-y-2.5">
-            <h2 className="font-serif text-2xl text-[#2C1E18]">{pillar.title}</h2>
-            <p className="text-sm text-[#6B584C] leading-relaxed">{pillar.desc}</p>
-          </div>
-        ))}
-      </div>
+      {pillars.length > 0 && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 border-t border-[#E6DCCE] pt-12">
+          {pillars.map((pillar) => (
+            <div key={pillar.id} className="bg-[#FBF9F5] border border-[#E6DCCE] p-7 space-y-2.5">
+              <h2 className="font-serif text-2xl text-[#2C1E18]">{pillar.title}</h2>
+              <p className="text-sm text-[#6B584C] leading-relaxed">{pillar.body}</p>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
 
 export const ContactUsPage: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNavigate }) => {
-  const { siteSettings, isAdmin } = useStore();
+  const { siteSettings, pageContent, isAdmin } = useStore();
+  const content = pageContent.contact;
   const email = siteSettings.contactEmail || 'care@stylesindia.in';
   const phone = siteSettings.contactPhone || '+91 141 402 8890';
   const hours = siteSettings.businessHours || 'Mon–Sat, 10:00 AM – 7:00 PM IST';
@@ -101,11 +98,13 @@ export const ContactUsPage: React.FC<{ onNavigate?: (path: string) => void }> = 
         <div className="lg:col-span-5 space-y-6">
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <p className="text-xs tracking-[0.2em] text-[#B89352]">Atelier Concierge</p>
+              <p className="text-xs tracking-[0.2em] text-[#B89352]">
+                {content.eyebrow || 'Atelier Concierge'}
+              </p>
               {isAdmin && onNavigate && (
                 <button
                   type="button"
-                  onClick={() => onNavigate('/admin?tab=settings')}
+                  onClick={() => onNavigate('/edit-content?page=contact')}
                   className="px-3 py-1.5 border border-[#7A2331]/40 text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors"
                 >
                   <Edit3 className="w-3.5 h-3.5" />
@@ -113,10 +112,12 @@ export const ContactUsPage: React.FC<{ onNavigate?: (path: string) => void }> = 
                 </button>
               )}
             </div>
-            <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18] mb-3">Contact Us</h1>
+            <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18] mb-3">
+              {content.headline || 'Contact Us'}
+            </h1>
             <p className="text-sm text-[#6B584C] leading-relaxed">
-              Questions about unstitched fabric lengths, family wedding color coordination, or an
-              existing order? Reach our studio team directly or submit a tracked support ticket.
+              {content.subheadline ||
+                'Questions about unstitched fabric lengths, family wedding color coordination, or an existing order? Reach our studio team directly or submit a tracked support ticket.'}
             </p>
           </div>
 
@@ -153,15 +154,17 @@ export const ContactUsPage: React.FC<{ onNavigate?: (path: string) => void }> = 
 
           <div className="aspect-[4/3] bg-[#F3ECE1] border border-[#E6DCCE] overflow-hidden hidden lg:block">
             <SmartImage
-              src={IMG_WOMEN_IVORY}
-              alt={storeTitle}
+              src={content.images?.[0] || IMG_WOMEN_IVORY}
+              alt={content.extras?.sideImageAlt || storeTitle}
               className="w-full h-full object-cover"
             />
           </div>
         </div>
 
         <div className="lg:col-span-7 bg-[#FBF9F5] border border-[#E6DCCE] p-6 sm:p-8">
-          <h2 className="font-serif text-2xl text-[#2C1E18] mb-5">Send Us a Message</h2>
+          <h2 className="font-serif text-2xl text-[#2C1E18] mb-5">
+            {content.extras?.formHeadline || 'Send Us a Message'}
+          </h2>
           <SupportTicketForm />
         </div>
       </div>
@@ -211,30 +214,57 @@ export const CustomerSupportPage: React.FC = () => {
 };
 
 export const FaqPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => {
+  const { pageContent, isAdmin } = useStore();
+  const content = pageContent.faqs;
+  const faqList =
+    content.items && content.items.length > 0
+      ? content.items
+      : FAQ_ITEMS.map((item, i) => ({
+          id: `faq-${i}`,
+          category: item.category,
+          title: item.question,
+          body: item.answer,
+        }));
   const [openIdx, setOpenIdx] = useState<number | null>(0);
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14 space-y-10">
       <div className="border-b border-[#E6DCCE] pb-6">
-        <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">Help Center</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <p className="text-xs tracking-[0.2em] text-[#B89352]">
+            {content.eyebrow || 'Help Center'}
+          </p>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => onNavigate('/edit-content?page=faqs')}
+              className="px-3 py-1.5 border border-[#7A2331]/40 text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Edit FAQs</span>
+            </button>
+          )}
+        </div>
         <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18]">
-          Frequently Asked Questions
+          {content.headline || 'Frequently Asked Questions'}
         </h1>
       </div>
 
       <div className="divide-y divide-[#E6DCCE] border-y border-[#E6DCCE]">
-        {FAQ_ITEMS.map((item, idx) => {
+        {faqList.map((item, idx) => {
           const isOpen = openIdx === idx;
           return (
-            <div key={item.question} className="py-5">
+            <div key={item.id} className="py-5">
               <button
                 type="button"
                 onClick={() => setOpenIdx(isOpen ? null : idx)}
                 className="w-full flex items-center justify-between gap-4 text-left"
               >
                 <div>
-                  <p className="text-[11px] text-[#B89352] mb-1">{item.category}</p>
-                  <h2 className="font-serif text-xl text-[#2C1E18]">{item.question}</h2>
+                  {item.category && (
+                    <p className="text-[11px] text-[#B89352] mb-1">{item.category}</p>
+                  )}
+                  <h2 className="font-serif text-xl text-[#2C1E18]">{item.title}</h2>
                 </div>
                 <ChevronDown
                   className={`w-4 h-4 text-[#6B584C] shrink-0 transition-transform ${
@@ -243,7 +273,7 @@ export const FaqPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNa
                 />
               </button>
               {isOpen && (
-                <p className="mt-3 text-sm text-[#6B584C] leading-relaxed pr-6">{item.answer}</p>
+                <p className="mt-3 text-sm text-[#6B584C] leading-relaxed pr-6">{item.body}</p>
               )}
             </div>
           );
@@ -251,13 +281,15 @@ export const FaqPage: React.FC<{ onNavigate: (path: string) => void }> = ({ onNa
       </div>
 
       <div className="bg-[#FBF9F5] border border-[#E6DCCE] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <p className="text-sm text-[#2C1E18]">Still have a question about fabrics or sizing?</p>
+        <p className="text-sm text-[#2C1E18]">
+          {content.extras?.footerPrompt || 'Still have a question about fabrics or sizing?'}
+        </p>
         <button
           type="button"
           onClick={() => onNavigate('/support')}
           className="px-5 py-2.5 bg-[#7A2331] text-white text-xs font-medium whitespace-nowrap"
         >
-          Contact Customer Support
+          {content.primaryCtaLabel || 'Contact Customer Support'}
         </button>
       </div>
     </div>
@@ -358,18 +390,43 @@ const POLICY_CONTENT: Record<
   },
 };
 
-export const PolicyPage: React.FC<{ slug: PolicySlug }> = ({ slug }) => {
-  const content = POLICY_CONTENT[slug];
+export const PolicyPage: React.FC<{ slug: PolicySlug; onNavigate?: (path: string) => void }> = ({
+  slug,
+  onNavigate,
+}) => {
+  const { pageContent, isAdmin } = useStore();
+  const policiesDoc = pageContent.policies;
+  const fallback = POLICY_CONTENT[slug];
+  const title = policiesDoc.extras?.[`${slug}Title`] || fallback.title;
+  const updated = policiesDoc.extras?.[`${slug}Updated`] || fallback.updated;
+  const liveSections = (policiesDoc.items || []).filter((it) => it.category === slug);
+  const sections =
+    liveSections.length > 0
+      ? liveSections.map((s) => ({ heading: s.title, body: s.body }))
+      : fallback.sections;
+
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-14 space-y-8">
       <div className="border-b border-[#E6DCCE] pb-6">
-        <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">{content.updated}</p>
-        <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18]">{content.title}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <p className="text-xs tracking-[0.2em] text-[#B89352]">{updated}</p>
+          {isAdmin && onNavigate && (
+            <button
+              type="button"
+              onClick={() => onNavigate('/edit-content?page=policies')}
+              className="px-3 py-1.5 border border-[#7A2331]/40 text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors"
+            >
+              <Edit3 className="w-3.5 h-3.5" />
+              <span>Edit Policy</span>
+            </button>
+          )}
+        </div>
+        <h1 className="font-serif text-4xl sm:text-5xl text-[#2C1E18]">{title}</h1>
       </div>
 
       <div className="space-y-8">
-        {content.sections.map((sec) => (
-          <section key={sec.heading} className="space-y-2">
+        {sections.map((sec, idx) => (
+          <section key={`${sec.heading}-${idx}`} className="space-y-2">
             <h2 className="font-serif text-2xl text-[#2C1E18]">{sec.heading}</h2>
             <p className="text-sm sm:text-base text-[#6B584C] leading-relaxed">{sec.body}</p>
           </section>

@@ -539,11 +539,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => setActiveTab('settings')}
+            onClick={() => onNavigate('/edit-content')}
             className="px-4 py-2.5 border border-[#7A2331] text-[#7A2331] text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#7A2331] hover:text-white transition-colors"
           >
             <Edit3 className="w-3.5 h-3.5" />
-            <span>Edit Content &amp; Address</span>
+            <span>Open Edit Content Page</span>
           </button>
           {!catalogSyncedToDb && (
             <button
@@ -1502,14 +1502,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               }}
               className="bg-[#FBF9F5] border border-[#E6DCCE] p-6 sm:p-8 space-y-6"
             >
-              <div className="border-b border-[#E6DCCE] pb-4">
-                <h2 className="font-serif text-2xl text-[#2C1E18]">
-                  Edit Website Content, Address &amp; AI Settings
-                </h2>
-                <p className="text-xs text-[#6B584C] mt-1">
-                  Changes saved here update your live homepage banner, Contact Us page, About Us
-                  story, footer address, shipping thresholds, and AI assistant immediately.
-                </p>
+              <div className="border-b border-[#E6DCCE] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-serif text-2xl text-[#2C1E18]">
+                    Edit Website Content, Address &amp; AI Settings
+                  </h2>
+                  <p className="text-xs text-[#6B584C] mt-1">
+                    Changes saved here update your live homepage banner, Contact Us page, About Us
+                    story, footer address, shipping thresholds, and AI assistant immediately.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/edit-content?page=wholesale')}
+                  className="px-4 py-2.5 bg-[#7A2331] text-white text-xs font-medium inline-flex items-center gap-1.5 hover:bg-[#5F1924] transition-colors whitespace-nowrap self-start sm:self-auto"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>Edit Wholesale, FAQs &amp; Policies</span>
+                </button>
               </div>
 
               {/* Section 1: Homepage & Announcement */}
