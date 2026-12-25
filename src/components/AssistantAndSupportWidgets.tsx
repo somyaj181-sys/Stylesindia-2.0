@@ -234,9 +234,10 @@ export const AssistantAndSupportWidgets: React.FC = () => {
   const catalogSummary = useMemo(
     () =>
       products
+        .slice(0, 24)
         .map(
           (p) =>
-            `- ${p.title} (${p.categoryName}, SKU ${p.sku}): ${formatINR(p.sellingPrice)} (MRP ${formatINR(p.originalPrice)}, ${p.discountPercent}% off) | Availability: ${p.availabilityStatus} | Fabric: ${p.fabric} | Colors: ${p.colors.join(', ')} | Embroidery: ${p.embroideryDetails} | Delivery: ${p.deliveryInfo}`
+            `- ${p.title} (${p.categoryName}): ${formatINR(p.sellingPrice)} | ${p.availabilityStatus} | ${p.fabric} | Colors: ${p.colors.slice(0, 4).join(', ')}`
         )
         .join('\n'),
     [products]
@@ -274,6 +275,11 @@ export const AssistantAndSupportWidgets: React.FC = () => {
     setInput('');
     setSending(true);
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 25000);
+    const streamMsgId = `a-${Date.now()}`;
+    let hasInsertedStreamBubble = false;
+
     try {
       const apiMessages = nextHistory
         .filter((m) => m.id !== 'welcome' && !m.id.startsWith('err-'))
@@ -281,8 +287,13 @@ export const AssistantAndSupportWidgets: React.FC = () => {
 
       const res = await fetch(apiUrl('/api/chat'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream, application/json',
+        },
+        signal: controller.signal,
         body: JSON.stringify({
+          stream: true,
           messages: apiMessages,
           catalogSummary,
           styleProfileSummary,
@@ -299,66 +310,159 @@ export const AssistantAndSupportWidgets: React.FC = () => {
         }),
       });
 
-      const rawText = await res.text();
-      let data: {
-        reply?: string;
-        suggestEscalation?: boolean;
-        error?: string;
-      } = {};
-      if (rawText) {
-        try {
-          data = JSON.parse(rawText) as typeof data;
-        } catch {
-          data = {};
+      const contentType = res.headers.get('content-type') || '';
+      let replyText = '';
+      let isOkReply = false;
+      let suggestEscalation = false;
+
+      if (res.ok && contentType.includes('text/event-stream') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let streamErrMsg = '';
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split('\n\n');
+          buffer = events.pop() || '';
+
+          for (const rawEvent of events) {
+            const line = rawEvent
+              .split('\n')
+              .find((l) => l.startsWith('data:'));
+            if (!line) continue;
+            const jsonStr = line.slice(5).trim();
+            if (!jsonStr) continue;
+            try {
+              const evt = JSON.parse(jsonStr) as {
+                delta?: string;
+                done?: boolean;
+                reply?: string;
+                suggestEscalation?: boolean;
+                error?: string;
+              };
+              if (evt.error) {
+                streamErrMsg = evt.error;
+              } else if (evt.delta) {
+                replyText += evt.delta;
+                isOkReply = true;
+                if (!hasInsertedStreamBubble) {
+                  hasInsertedStreamBubble = true;
+                  setMessages((prev) => [
+                    ...prev,
+                    {
+                      id: streamMsgId,
+                      role: 'assistant',
+                      content: replyText,
+                      suggestEscalation: false,
+                      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    },
+                  ]);
+                } else {
+                  setMessages((prev) =>
+                    prev.map((m) => (m.id === streamMsgId ? { ...m, content: replyText } : m))
+                  );
+                }
+              } else if (evt.done) {
+                if (evt.reply) replyText = evt.reply;
+                suggestEscalation = Boolean(evt.suggestEscalation);
+                isOkReply = Boolean(replyText.trim());
+              }
+            } catch {
+              // ignore malformed SSE chunk
+            }
+          }
         }
+
+        if (streamErrMsg && !replyText.trim()) {
+          isOkReply = false;
+          replyText = streamErrMsg;
+        }
+        if (hasInsertedStreamBubble) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === streamMsgId
+                ? {
+                    ...m,
+                    content: streamErrMsg ? `${replyText}\n\n(${streamErrMsg})` : replyText,
+                    suggestEscalation: Boolean(suggestEscalation || streamErrMsg),
+                  }
+                : m
+            )
+          );
+        }
+      } else {
+        const rawText = await res.text();
+        let data: {
+          reply?: string;
+          suggestEscalation?: boolean;
+          error?: string;
+        } = {};
+        if (rawText) {
+          try {
+            data = JSON.parse(rawText) as typeof data;
+          } catch {
+            data = {};
+          }
+        }
+        isOkReply = Boolean(res.ok && data.reply);
+        suggestEscalation = !isOkReply || Boolean(data.suggestEscalation);
+        replyText = isOkReply
+          ? data.reply!
+          : res.status === 404
+          ? data.error ||
+            'The StylesIndia Assistant endpoint (/api/chat) was not found on this server. Please rebuild and restart the Node.js server (server.js).'
+          : data.error ||
+            'I had trouble reaching our concierge service right now. Would you like to raise a support ticket instead?';
       }
 
-      const isOkReply = Boolean(res.ok && data.reply);
-      const replyText = isOkReply
-        ? data.reply!
-        : res.status === 404
-        ? data.error ||
-          'The StylesIndia Assistant endpoint (/api/chat) was not found on this server. Please rebuild and restart the Node.js server (server.js).'
-        : data.error ||
-          'I had trouble reaching our concierge service right now. Would you like to raise a support ticket instead?';
-
-      const assistantMsg: ChatMessage = {
-        id: isOkReply ? `a-${Date.now()}` : `err-${Date.now()}`,
-        role: 'assistant',
-        content: replyText,
-        suggestEscalation: !isOkReply || Boolean(data.suggestEscalation),
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      };
-
-      setMessages((prev) => [...prev, assistantMsg]);
+      if (!hasInsertedStreamBubble) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: isOkReply ? streamMsgId : `err-${Date.now()}`,
+            role: 'assistant',
+            content: replyText,
+            suggestEscalation: !isOkReply || suggestEscalation,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+      }
 
       // Log conversation metadata in Firestore for authenticated users
-      if (user) {
+      if (user && replyText) {
         const convId = `chat_${user.uid.slice(0, 12)}_${Date.now()}`;
         void setDoc(doc(db, 'chatConversations', convId), {
           userId: user.uid,
           lastPrompt: trimmed.slice(0, 500),
           lastReply: replyText.slice(0, 2000),
-          escalated: Boolean(assistantMsg.suggestEscalation),
+          escalated: Boolean(!isOkReply || suggestEscalation),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         }).catch(() => {
           // Non-blocking audit log
         });
       }
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: 'assistant',
-          content:
-            'Unable to connect to StylesIndia Assistant right now. You can escalate directly to our human support desk below.',
-          suggestEscalation: true,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-      ]);
+    } catch (err) {
+      const timedOut = err instanceof Error && err.name === 'AbortError';
+      if (!hasInsertedStreamBubble) {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: 'assistant',
+            content: timedOut
+              ? 'StylesIndia Assistant took too long to respond. Please try again or open a support ticket below.'
+              : 'Unable to connect to StylesIndia Assistant right now. You can escalate directly to our human support desk below.',
+            suggestEscalation: true,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+      }
     } finally {
+      window.clearTimeout(timeoutId);
       setSending(false);
     }
   };
@@ -460,8 +564,15 @@ export const AssistantAndSupportWidgets: React.FC = () => {
               </div>
             ))}
 
-            {sending && (
-              <div className="text-xs text-[#6B584C] italic">StylesIndia Assistant is typing...</div>
+            {sending && messages[messages.length - 1]?.role === 'user' && (
+              <div className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white border border-[#E6DCCE] text-xs text-[#6B584C]">
+                <span>Thinking</span>
+                <span className="inline-flex items-center gap-1" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce [animation-delay:-0.2s]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce [animation-delay:-0.1s]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce" />
+                </span>
+              </div>
             )}
 
             {/* Quick question suggestions on fresh chat */}

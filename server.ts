@@ -220,7 +220,7 @@ function detectImageExtension(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
   return null;
 }
 
-function getGeminiClient(): GoogleGenAI {
+function getGeminiClient(timeoutMs = 20000): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured on the server.');
@@ -228,6 +228,7 @@ function getGeminiClient(): GoogleGenAI {
   return new GoogleGenAI({
     apiKey,
     httpOptions: {
+      timeout: timeoutMs,
       headers: {
         'User-Agent': 'aistudio-build',
       },
@@ -282,11 +283,73 @@ function getHttpStatusFromError(err: unknown): number | undefined {
   return undefined;
 }
 
+function getErrorText(err: unknown): string {
+  if (!err) return '';
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
+
+function isDailyQuotaError(err: unknown): boolean {
+  const text = getErrorText(err);
+  return /per day|daily|requests per day/i.test(text);
+}
+
+function extractRetryHint(err: unknown): string {
+  const text = getErrorText(err);
+  const match = text.match(/retry in\s+([0-9hms.\s]+?)(?:\.|,|or\s|$)/i);
+  return match ? match[1].trim() : '';
+}
+
+function formatRateLimitMessage(contextLabel: string, err: unknown): string {
+  const retryHint = extractRetryHint(err);
+  if (isDailyQuotaError(err)) {
+    return `${contextLabel} has reached today's Free Tier AI request limit.${retryHint ? ` Please try again in ${retryHint},` : ' Please try again shortly,'} or open a support ticket for immediate help.`;
+  }
+  return `${contextLabel} is experiencing high demand right now.${retryHint ? ` Please retry in ${retryHint}.` : ' Please try again in a few seconds.'}`;
+}
+
 async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Fast text/JSON call: tries primary model once, falls back once to secondary on 429/503/504 (never retries exhausted daily quotas blindly)
+async function callGeminiWithFallback<T>(
+  models: string[],
+  timeoutMs: number,
+  run: (ai: GoogleGenAI, model: string) => Promise<T>
+): Promise<T> {
+  const ai = getGeminiClient(timeoutMs);
+  let lastError: unknown;
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    try {
+      return await run(ai, model);
+    } catch (err) {
+      lastError = err;
+      const status = getHttpStatusFromError(err);
+      const canFallback =
+        i < models.length - 1 &&
+        (status === 429 || status === 502 || status === 503 || status === 504 || status === 404);
+      if (!canFallback) {
+        throw err;
+      }
+      // If it's a brief transient error (not a daily quota), pause briefly before fallback
+      if (!isDailyQuotaError(err) && status !== 404) {
+        await sleep(250);
+      }
+    }
+  }
+  throw lastError;
+}
+
 app.post('/api/chat', async (req: Request, res: Response) => {
+  const wantsStream = Boolean(
+    (req.body as { stream?: boolean } | undefined)?.stream ||
+      req.headers.accept?.includes('text/event-stream')
+  );
+  let streamStarted = false;
+
   try {
     const body = req.body as {
       messages?: IncomingChatMessage[];
@@ -295,6 +358,7 @@ app.post('/api/chat', async (req: Request, res: Response) => {
       orderSummary?: string;
       chatbotTone?: string;
       siteInfo?: IncomingSiteInfo;
+      stream?: boolean;
     };
 
     if (!Array.isArray(body.messages) || body.messages.length === 0) {
@@ -349,11 +413,11 @@ app.post('/api/chat', async (req: Request, res: Response) => {
     );
 
     const catalogContext =
-      typeof body.catalogSummary === 'string' ? body.catalogSummary.slice(0, 8000) : '';
+      typeof body.catalogSummary === 'string' ? body.catalogSummary.slice(0, 3600) : '';
     const profileContext =
-      typeof body.styleProfileSummary === 'string' ? body.styleProfileSummary.slice(0, 1200) : '';
+      typeof body.styleProfileSummary === 'string' ? body.styleProfileSummary.slice(0, 900) : '';
     const orderContext =
-      typeof body.orderSummary === 'string' ? body.orderSummary.slice(0, 2000) : '';
+      typeof body.orderSummary === 'string' ? body.orderSummary.slice(0, 1200) : '';
     const toneNote =
       typeof body.chatbotTone === 'string' && body.chatbotTone.trim().length > 0
         ? body.chatbotTone.trim().slice(0, 200)
@@ -407,32 +471,88 @@ ${profileContext || 'Guest visitor (no saved style profile yet). Invite them to 
 CUSTOMER ORDERS (if signed in):
 ${orderContext || 'No active orders shared in this session.'}`;
 
-    const ai = getGeminiClient();
+    const suggestEscalation =
+      /human|agent|representative|complaint|damage|refund|escalat|ticket|call me|wrong item/.test(lastUserText);
 
-    let interaction: Awaited<ReturnType<typeof ai.interactions.create>> | null = null;
-    const maxAttempts = 3;
+    // Primary: gemini-3.5-flash-lite (fast, minimal thinking, high free-tier headroom); fallback: gemini-helium
+    const chatModels = ['gemini-3.5-flash-lite', 'gemini-helium'];
 
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        interaction = await ai.interactions.create({
-          model: 'gemini-helium',
-          input: interactionInput,
-          system_instruction: systemInstruction,
-          generation_config: {
-            thinking_level: 'low',
-          },
-          store: false,
-        });
-        break;
-      } catch (err) {
-        const errStatus = getHttpStatusFromError(err);
-        const isTransient = errStatus === 429 || errStatus === 502 || errStatus === 503 || errStatus === 504;
-        if (!isTransient || attempt === maxAttempts) {
-          throw err;
+    if (wantsStream) {
+      const ai = getGeminiClient(18000);
+      let streamError: unknown;
+      let fullReply = '';
+
+      for (let i = 0; i < chatModels.length; i++) {
+        const model = chatModels[i];
+        try {
+          const eventStream = await ai.interactions.create({
+            model,
+            input: interactionInput,
+            system_instruction: systemInstruction,
+            generation_config: {
+              thinking_level: 'minimal',
+            },
+            stream: true,
+            store: false,
+          });
+
+          for await (const event of eventStream) {
+            if (event.event_type === 'step.delta' && event.delta.type === 'text' && event.delta.text) {
+              if (!streamStarted) {
+                streamStarted = true;
+                res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+                res.setHeader('Cache-Control', 'no-cache, no-transform');
+                res.setHeader('Connection', 'keep-alive');
+                res.setHeader('X-Accel-Buffering', 'no');
+                res.flushHeaders?.();
+              }
+              fullReply += event.delta.text;
+              res.write(`data: ${JSON.stringify({ delta: event.delta.text })}\n\n`);
+            }
+          }
+
+          if (fullReply.trim()) {
+            res.write(
+              `data: ${JSON.stringify({ done: true, reply: fullReply.trim(), suggestEscalation })}\n\n`
+            );
+            return res.end();
+          }
+          break;
+        } catch (err) {
+          streamError = err;
+          if (streamStarted) {
+            throw err;
+          }
+          const status = getHttpStatusFromError(err);
+          const canFallback =
+            i < chatModels.length - 1 &&
+            (status === 429 || status === 502 || status === 503 || status === 504 || status === 404);
+          if (!canFallback) {
+            throw err;
+          }
         }
-        await sleep(500 * attempt);
       }
+
+      if (!fullReply.trim()) {
+        if (streamError) throw streamError;
+        return res.status(502).json({
+          error: 'StylesIndia Assistant returned an empty response. Please try again.',
+        });
+      }
+      return res.end();
     }
+
+    const interaction = await callGeminiWithFallback(chatModels, 18000, (ai, model) =>
+      ai.interactions.create({
+        model,
+        input: interactionInput,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: 'minimal',
+        },
+        store: false,
+      })
+    );
 
     const reply = interaction?.output_text?.trim();
     if (!reply) {
@@ -441,50 +561,46 @@ ${orderContext || 'No active orders shared in this session.'}`;
       });
     }
 
-    const suggestEscalation =
-      /human|agent|representative|complaint|damage|refund|escalat|ticket|call me|wrong item/.test(lastUserText);
-
     return res.json({ reply, suggestEscalation });
   } catch (err: unknown) {
     console.error('StylesIndia Assistant error:', err);
-    const rawMessage = err instanceof Error ? err.message : String(err ?? '');
+    const rawMessage = getErrorText(err);
     const status = getHttpStatusFromError(err);
 
-    if (rawMessage.includes('GEMINI_API_KEY is not configured')) {
-      return res.status(503).json({
-        error: 'StylesIndia Assistant is not configured yet. Please set GEMINI_API_KEY on the server.',
-      });
-    }
+    let httpStatus = 500;
+    let errorMessage =
+      'Unable to reach StylesIndia Assistant right now. Please try again or contact our support desk.';
 
-    if (
+    if (rawMessage.includes('GEMINI_API_KEY is not configured')) {
+      httpStatus = 503;
+      errorMessage = 'StylesIndia Assistant is not configured yet. Please set GEMINI_API_KEY on the server.';
+    } else if (
       status === 401 ||
       status === 403 ||
       rawMessage.includes('API_KEY_INVALID') ||
       rawMessage.includes('PERMISSION_DENIED')
     ) {
-      return res.status(status === 401 ? 401 : 403).json({
-        error:
-          'Unable to authenticate StylesIndia Assistant. Please check the API key configured in Settings > Secrets (or your server .env).',
-      });
+      httpStatus = status === 401 ? 401 : 403;
+      errorMessage =
+        'Unable to authenticate StylesIndia Assistant. Please check the API key configured in Settings > Secrets (or your server .env).';
+    } else if (
+      status === 429 ||
+      rawMessage.includes('RESOURCE_EXHAUSTED') ||
+      /rate limit/i.test(rawMessage)
+    ) {
+      httpStatus = 429;
+      errorMessage = formatRateLimitMessage('StylesIndia Assistant', err);
+    } else if (status === 503 || rawMessage.includes('UNAVAILABLE')) {
+      httpStatus = 503;
+      errorMessage =
+        'StylesIndia Assistant is temporarily busy. Please try again in a moment or contact our support desk.';
     }
 
-    if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
-      return res.status(429).json({
-        error:
-          'StylesIndia Assistant is experiencing high demand or quota limits right now. Please try again shortly or open a support ticket.',
-      });
+    if (streamStarted) {
+      res.write(`data: ${JSON.stringify({ error: errorMessage })}\n\n`);
+      return res.end();
     }
-
-    if (status === 503 || rawMessage.includes('UNAVAILABLE')) {
-      return res.status(503).json({
-        error:
-          'StylesIndia Assistant is temporarily busy. Please try again in a moment or contact our support desk.',
-      });
-    }
-
-    return res.status(500).json({
-      error: 'Unable to reach StylesIndia Assistant right now. Please try again or contact our support desk.',
-    });
+    return res.status(httpStatus).json({ error: errorMessage });
   }
 });
 
@@ -1155,79 +1271,70 @@ Content Requirements:
 - Include 4–5 helpful, authentic FAQs.
 - Provide 3 descriptive, watermark-free SEO alt texts: featuredImageAlt, inlineImage1Alt, inlineImage2Alt.`;
 
-    const ai = getGeminiClient();
-    let interaction: Awaited<ReturnType<typeof ai.interactions.create>> | null = null;
-    const maxAttempts = 3;
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        interaction = await ai.interactions.create({
-          model: 'gemini-helium',
+    const interaction = await callGeminiWithFallback(
+      ['gemini-helium', 'gemini-3.5-flash-lite'],
+      45000,
+      (ai, model) =>
+        ai.interactions.create({
+          model,
           input: prompt,
           system_instruction:
             'You are a senior fashion editor and SEO strategist for StylesIndia, a luxury Indian ethnic wear boutique. Return strictly valid JSON matching the provided schema.',
-          generation_config: { thinking_level: 'low' },
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: {
-              type: 'object',
-              properties: {
-                title: { type: 'string' },
-                slug: { type: 'string' },
-                excerpt: { type: 'string' },
-                content: { type: 'string' },
-                category: { type: 'string' },
-                tags: { type: 'array', items: { type: 'string' } },
-                seoTitle: { type: 'string' },
-                seoDescription: { type: 'string' },
-                focusKeyword: { type: 'string' },
-                secondaryKeywords: { type: 'array', items: { type: 'string' } },
-                featuredImageAlt: { type: 'string' },
-                inlineImage1Alt: { type: 'string' },
-                inlineImage2Alt: { type: 'string' },
-                faqs: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      question: { type: 'string' },
-                      answer: { type: 'string' },
-                    },
-                    required: ['question', 'answer'],
-                  },
-                },
-                relatedProductIds: { type: 'array', items: { type: 'string' } },
-              },
-              required: [
-                'title',
-                'slug',
-                'excerpt',
-                'content',
-                'category',
-                'tags',
-                'seoTitle',
-                'seoDescription',
-                'focusKeyword',
-                'secondaryKeywords',
-                'featuredImageAlt',
-                'inlineImage1Alt',
-                'inlineImage2Alt',
-                'faqs',
-                'relatedProductIds',
-              ],
-            },
-          },
+          generation_config: { thinking_level: 'minimal' },
           store: false,
-        });
-        break;
-      } catch (err) {
-        const errStatus = getHttpStatusFromError(err);
-        const isTransient = errStatus === 429 || errStatus === 502 || errStatus === 503 || errStatus === 504;
-        if (!isTransient || attempt === maxAttempts) throw err;
-        await sleep(600 * attempt);
-      }
-    }
+          response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              slug: { type: 'string' },
+              excerpt: { type: 'string' },
+              content: { type: 'string' },
+              category: { type: 'string' },
+              tags: { type: 'array', items: { type: 'string' } },
+              seoTitle: { type: 'string' },
+              seoDescription: { type: 'string' },
+              focusKeyword: { type: 'string' },
+              secondaryKeywords: { type: 'array', items: { type: 'string' } },
+              featuredImageAlt: { type: 'string' },
+              inlineImage1Alt: { type: 'string' },
+              inlineImage2Alt: { type: 'string' },
+              faqs: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    question: { type: 'string' },
+                    answer: { type: 'string' },
+                  },
+                  required: ['question', 'answer'],
+                },
+              },
+              relatedProductIds: { type: 'array', items: { type: 'string' } },
+            },
+            required: [
+              'title',
+              'slug',
+              'excerpt',
+              'content',
+              'category',
+              'tags',
+              'seoTitle',
+              'seoDescription',
+              'focusKeyword',
+              'secondaryKeywords',
+              'featuredImageAlt',
+              'inlineImage1Alt',
+              'inlineImage2Alt',
+              'faqs',
+              'relatedProductIds',
+            ],
+          },
+          },
+        })
+    );
 
     const rawJson = interaction?.output_text?.trim();
     if (!rawJson) {
@@ -1321,9 +1428,9 @@ Content Requirements:
     if (rawMessage.includes('GEMINI_API_KEY is not configured')) {
       return res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
     }
-    if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+    if (status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED') || /rate limit/i.test(rawMessage)) {
       return res.status(429).json({
-        error: 'Gemini API rate limit reached. Please wait a few seconds and click Generate Blog again.',
+        error: formatRateLimitMessage('AI Blog Writer', err),
       });
     }
     if (status === 503 || rawMessage.includes('UNAVAILABLE')) {
@@ -1348,28 +1455,32 @@ app.post('/api/blog/regenerate-title', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Provide a keyword or current title to regenerate.' });
     }
 
-    const ai = getGeminiClient();
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: `Generate ONE fresh, compelling, click-worthy SEO blog title (45-70 chars) different from "${currentTitle || ''}" for the Indian ethnic wear brand StylesIndia on the topic: "${topic}". Also provide a matching slug, seoTitle (40-60 chars), and seoDescription (125-155 chars).`,
-      system_instruction: 'Return strictly valid JSON matching the schema.',
-      generation_config: { thinking_level: 'low' },
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            title: { type: 'string' },
-            slug: { type: 'string' },
-            seoTitle: { type: 'string' },
-            seoDescription: { type: 'string' },
+    const interaction = await callGeminiWithFallback(
+      ['gemini-3.5-flash-lite', 'gemini-helium'],
+      18000,
+      (ai, model) =>
+        ai.interactions.create({
+          model,
+          input: `Generate ONE fresh, compelling, click-worthy SEO blog title (45-70 chars) different from "${currentTitle || ''}" for the Indian ethnic wear brand StylesIndia on the topic: "${topic}". Also provide a matching slug, seoTitle (40-60 chars), and seoDescription (125-155 chars).`,
+          system_instruction: 'Return strictly valid JSON matching the schema.',
+          generation_config: { thinking_level: 'minimal' },
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                title: { type: 'string' },
+                slug: { type: 'string' },
+                seoTitle: { type: 'string' },
+                seoDescription: { type: 'string' },
+              },
+              required: ['title', 'slug', 'seoTitle', 'seoDescription'],
+            },
           },
-          required: ['title', 'slug', 'seoTitle', 'seoDescription'],
-        },
-      },
-      store: false,
-    });
+        })
+    );
 
     const text = interaction.output_text?.trim();
     if (!text) return res.status(502).json({ error: 'AI returned an empty title response.' });

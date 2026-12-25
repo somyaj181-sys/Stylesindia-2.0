@@ -700,55 +700,70 @@ export function mountVirtualTryOnRoutes(app: Express, options: TryOnMountOptions
       const safeFabric = String(productFabric || '').slice(0, 180);
       const safeCat = String(categoryName || '').slice(0, 80);
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        input: [
-          {
-            type: 'image',
-            mime_type: stored.mimeType,
-            data: stored.buffer.toString('base64'),
-          },
-          {
-            type: 'text',
-            text: `Inspect this customer photograph strictly for virtual ethnic-wear try-on readiness and give concise styling guidance for pairing them with the StylesIndia garment: "${safeTitle}" (${safeCat}, Color: ${safeColor || 'as shown'}, Fabric: ${safeFabric || 'silk/embroidered'}). Do NOT describe or guess sensitive personal traits, age, weight, or ethnicity. Return strictly valid JSON.`,
-          },
-        ],
-        system_instruction:
-          'You are a respectful, warm luxury Indian boutique stylist at StylesIndia. Focus only on photo framing/lighting/pose quality for virtual try-on and practical styling/draping advice for the chosen garment.',
-        generation_config: { thinking_level: 'low' },
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: {
-            type: 'object',
-            properties: {
-              readinessScore: {
-                type: 'string',
-                description: 'One of: Ready, Good, Needs Better Framing',
+      let interaction: Awaited<ReturnType<typeof ai.interactions.create>> | null = null;
+      let lastErr: unknown;
+      for (const model of ['gemini-3.5-flash-lite', 'gemini-helium']) {
+        try {
+          interaction = await ai.interactions.create({
+            model,
+            input: [
+              {
+                type: 'image',
+                mime_type: stored.mimeType,
+                data: stored.buffer.toString('base64'),
               },
-              framingNotes: {
-                type: 'array',
-                items: { type: 'string' },
-                description: '2-3 brief observations on framing, pose clarity, and lighting for try-on.',
+              {
+                type: 'text',
+                text: `Inspect this customer photograph strictly for virtual ethnic-wear try-on readiness and give concise styling guidance for pairing them with the StylesIndia garment: "${safeTitle}" (${safeCat}, Color: ${safeColor || 'as shown'}, Fabric: ${safeFabric || 'silk/embroidered'}). Do NOT describe or guess sensitive personal traits, age, weight, or ethnicity. Return strictly valid JSON.`,
               },
-              stylingTips: {
-                type: 'array',
-                items: { type: 'string' },
-                description: '3 concise styling tips for wearing this specific StylesIndia garment (drape, footwear, jewelry/accents).',
-              },
-              summary: {
-                type: 'string',
-                description: '1 warm 1-2 sentence overall stylist note.',
+            ],
+            system_instruction:
+              'You are a respectful, warm luxury Indian boutique stylist at StylesIndia. Focus only on photo framing/lighting/pose quality for virtual try-on and practical styling/draping advice for the chosen garment.',
+            generation_config: { thinking_level: 'minimal' },
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  readinessScore: {
+                    type: 'string',
+                    description: 'One of: Ready, Good, Needs Better Framing',
+                  },
+                  framingNotes: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description: '2-3 brief observations on framing, pose clarity, and lighting for try-on.',
+                  },
+                  stylingTips: {
+                    type: 'array',
+                    items: { type: 'string' },
+                    description: '3 concise styling tips for wearing this specific StylesIndia garment (drape, footwear, jewelry/accents).',
+                  },
+                  summary: {
+                    type: 'string',
+                    description: '1 warm 1-2 sentence overall stylist note.',
+                  },
+                },
+                required: ['readinessScore', 'framingNotes', 'stylingTips', 'summary'],
               },
             },
-            required: ['readinessScore', 'framingNotes', 'stylingTips', 'summary'],
-          },
-        },
-        store: false,
-      });
+            store: false,
+          });
+          break;
+        } catch (err) {
+          lastErr = err;
+          const msg = err instanceof Error ? err.message : String(err ?? '');
+          const isFallbackable = /429|502|503|504|404|rate limit|RESOURCE_EXHAUSTED/i.test(msg);
+          if (!isFallbackable || model === 'gemini-helium') {
+            throw err;
+          }
+        }
+      }
 
-      const rawText = interaction.output_text?.trim();
+      const rawText = interaction?.output_text?.trim();
       if (!rawText) {
+        if (lastErr) throw lastErr;
         return res.status(502).json({ error: 'AI styling check returned an empty response.' });
       }
       const parsed = JSON.parse(rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim()) as {
@@ -770,9 +785,14 @@ export function mountVirtualTryOnRoutes(app: Express, options: TryOnMountOptions
       });
     } catch (err) {
       console.error('Try-on photo analysis error:', err);
-      const message = err instanceof Error ? err.message : '';
+      const message = err instanceof Error ? err.message : String(err ?? '');
       if (message.includes('GEMINI_API_KEY')) {
         return res.status(503).json({ error: 'GEMINI_API_KEY is not configured on the server.' });
+      }
+      if (/429|rate limit|RESOURCE_EXHAUSTED/i.test(message)) {
+        return res.status(429).json({
+          error: 'AI styling check has reached its rate limit right now. Please try again shortly.',
+        });
       }
       return res.status(500).json({ error: 'Could not analyze photo right now. Please try again.' });
     }
