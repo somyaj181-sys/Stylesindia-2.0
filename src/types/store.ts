@@ -329,3 +329,57 @@ export interface PageContentDoc {
 }
 
 export type PageContentMap = Record<PageContentKey, PageContentDoc>;
+
+export interface SeoPageOverride {
+  key: string; // e.g. 'route:/wholesale' or 'product:chanderi-ivory-suit'
+  title: string;
+  description: string;
+  keywords: string[];
+  noIndex?: boolean;
+}
+
+export interface SeoConfig {
+  autoMetaEnabled: boolean;
+  autoSchemaEnabled: boolean;
+  autoAltTextEnabled: boolean;
+  autoCanonicalEnabled: boolean;
+  autoRobotsEnabled: boolean;
+  autoSitemapIncludeProducts: boolean;
+  siteName: string;
+  titleTemplate: string;
+  defaultTitle: string;
+  defaultDescription: string;
+  defaultOgImage: string;
+  baseKeywords: string[];
+  robotsDisallowPaths: string[];
+  googleVerificationCode: string;
+  bingVerificationCode: string;
+  pageOverrides: SeoPageOverride[];
+  lastAuditScore: number;
+  lastOptimizedAt: string;
+  updatedAt?: unknown;
+}
+
+export interface SeoAuditIssue {
+  severity: 'error' | 'warning' | 'pass';
+  message: string;
+}
+
+export interface SeoAuditItem {
+  key: string;
+  kind: 'page' | 'product' | 'blog';
+  label: string;
+  path: string;
+  score: number;
+  resolvedTitle: string;
+  resolvedDescription: string;
+  resolvedKeywords: string[];
+  issues: SeoAuditIssue[];
+  hasOverride: boolean;
+  sourceTitle: string;
+  sourceDescription: string;
+  sourceCategory?: string;
+  sourceFabric?: string;
+  sourcePrice?: number;
+}
+

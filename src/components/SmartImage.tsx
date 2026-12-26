@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { resolveMediaUrl } from '../lib/api';
+import { autoFixAltText } from '../utils/seoEngine';
 
 interface SmartImageProps {
   src: string;
@@ -16,6 +17,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
 }) => {
   const [failed, setFailed] = useState(false);
   const resolvedSrc = resolveMediaUrl(src);
+  const seoAlt = autoFixAltText(alt, fallbackTitle);
 
   useEffect(() => {
     setFailed(false);
@@ -26,7 +28,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
       <div
         className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#F3ECE1] via-[#FAF7F2] to-[#E6DCCE] text-[#6B584C] p-6 text-center ${className}`}
         role="img"
-        aria-label={alt}
+        aria-label={seoAlt}
       >
         <svg
           className="w-8 h-8 mb-2 text-[#B89352]"
@@ -38,7 +40,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
           <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
         </svg>
         <span className="font-serif text-base text-[#2C1E18]">
-          {fallbackTitle || alt}
+          {fallbackTitle || seoAlt}
         </span>
       </div>
     );
@@ -47,7 +49,7 @@ export const SmartImage: React.FC<SmartImageProps> = ({
   return (
     <img
       src={resolvedSrc}
-      alt={alt}
+      alt={seoAlt}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

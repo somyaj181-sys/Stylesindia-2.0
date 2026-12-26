@@ -406,6 +406,41 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidSeoConfig(data) {
+      return data.keys().hasAll([
+        'autoMetaEnabled', 'autoSchemaEnabled', 'autoAltTextEnabled',
+        'autoCanonicalEnabled', 'autoRobotsEnabled', 'autoSitemapIncludeProducts',
+        'siteName', 'titleTemplate', 'defaultTitle', 'defaultDescription', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'autoMetaEnabled', 'autoSchemaEnabled', 'autoAltTextEnabled',
+        'autoCanonicalEnabled', 'autoRobotsEnabled', 'autoSitemapIncludeProducts',
+        'siteName', 'titleTemplate', 'defaultTitle', 'defaultDescription',
+        'defaultOgImage', 'baseKeywords', 'robotsDisallowPaths',
+        'googleVerificationCode', 'bingVerificationCode', 'pageOverrides',
+        'lastAuditScore', 'lastOptimizedAt', 'updatedAt'
+      ]) &&
+      data.autoMetaEnabled is bool &&
+      data.autoSchemaEnabled is bool &&
+      data.autoAltTextEnabled is bool &&
+      data.autoCanonicalEnabled is bool &&
+      data.autoRobotsEnabled is bool &&
+      data.autoSitemapIncludeProducts is bool &&
+      isBoundedString(data.siteName, 1, 80) &&
+      isBoundedString(data.titleTemplate, 3, 120) &&
+      isBoundedString(data.defaultTitle, 3, 120) &&
+      isBoundedString(data.defaultDescription, 10, 300) &&
+      isOptionalString(data, 'defaultOgImage', 500) &&
+      (!('baseKeywords' in data) || isStringList(data.baseKeywords, 20)) &&
+      (!('robotsDisallowPaths' in data) || isStringList(data.robotsDisallowPaths, 20)) &&
+      isOptionalString(data, 'googleVerificationCode', 120) &&
+      isOptionalString(data, 'bingVerificationCode', 120) &&
+      (!('pageOverrides' in data) || (data.pageOverrides is list && data.pageOverrides.size() <= 40 && (data.pageOverrides.size() == 0 || data.pageOverrides[0] is map))) &&
+      (!('lastAuditScore' in data) || (data.lastAuditScore is number && data.lastAuditScore >= 0 && data.lastAuditScore <= 100)) &&
+      isOptionalString(data, 'lastOptimizedAt', 40) &&
+      data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Admins registry: Admin-only read/write
@@ -620,6 +655,15 @@ service cloud.firestore {
       allow create: if isValidId(pageId) && isValidPageContent(incoming()) && incoming().pageKey == pageId && incoming().updatedAt == request.time && isAdmin();
       allow update: if isValidId(pageId) && isValidPageContent(incoming()) && incoming().pageKey == pageId && incoming().updatedAt == request.time && isAdmin();
       allow delete: if isValidId(pageId) && isAdmin();
+    }
+
+    // Automated SEO Configuration: Public storefront read, Admin-only write
+    match /seoConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if true;
+      allow create: if isValidId(configId) && isValidSeoConfig(incoming()) && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isValidId(configId) && isValidSeoConfig(incoming()) && incoming().updatedAt == request.time && isAdmin();
+      allow delete: if isValidId(configId) && isAdmin();
     }
   }
 }

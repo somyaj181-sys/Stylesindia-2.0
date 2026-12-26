@@ -9,6 +9,7 @@ import { Footer } from './components/Footer';
 import { CartDrawer } from './components/CartDrawer';
 import { AssistantAndSupportWidgets } from './components/AssistantAndSupportWidgets';
 import { VirtualTryOnWidget } from './components/VirtualTryOnModal';
+import { AutoSeoManager } from './components/AutoSeoManager';
 import { HomePage } from './pages/HomePage';
 import { CatalogPage } from './pages/CatalogPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -94,45 +95,7 @@ function StylesIndiaShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  // Sync dynamic document title for SEO
-  useEffect(() => {
-    const titleMap: Record<string, string> = {
-      '/': "StylesIndia — Discover Your Style. Wear Your Elegance.",
-      '/shop': 'Shop All Ethnic Wear — StylesIndia',
-      '/women': "Women's Unstitched Embroidered Suits — StylesIndia",
-      '/kids': "Kids' Royal Jodhpuri Suits — StylesIndia",
-      '/new-arrivals': 'New Arrivals — StylesIndia',
-      '/style-profile': 'My Style Profile & Style Quiz — StylesIndia',
-      '/account': 'My Account — StylesIndia',
-      '/cart': 'Shopping Cart — StylesIndia',
-      '/checkout': 'Secure Checkout — StylesIndia',
-      '/order-confirmation': 'Order Confirmation — StylesIndia',
-      '/orders': 'My Orders — StylesIndia',
-      '/track-order': 'Track Your Order — StylesIndia',
-      '/wishlist': 'My Wishlist — StylesIndia',
-      '/support': 'Customer Support — StylesIndia',
-      '/about': 'About Us — StylesIndia',
-      '/contact': 'Contact Us — StylesIndia',
-      '/faqs': 'FAQs — StylesIndia',
-      '/privacy-policy': 'Privacy Policy — StylesIndia',
-      '/terms': 'Terms & Conditions — StylesIndia',
-      '/return-refund-policy': 'Return & Refund Policy — StylesIndia',
-      '/shipping-policy': 'Shipping Policy — StylesIndia',
-      '/cookie-policy': 'Cookie Policy — StylesIndia',
-      '/blog': 'The StylesIndia Journal — Ethnic Fashion Trends & Guides',
-      '/wholesale': 'Wholesale & Bulk Orders — StylesIndia B2B Partnerships',
-      '/edit-content': 'Edit Page Content — StylesIndia',
-      '/admin': 'Admin Dashboard — StylesIndia',
-    };
-    if (route.path.startsWith('/blog/')) {
-      return;
-    }
-    document.title =
-      titleMap[route.path] ||
-      (route.path.startsWith('/product/')
-        ? 'Product Details — StylesIndia'
-        : 'StylesIndia — Luxury Indian Ethnic Wear');
-  }, [route.path]);
+  // Dynamic SEO metadata, canonical URLs, OG/Twitter tags & JSON-LD handled by <AutoSeoManager />
 
   const pageContent = useMemo(() => {
     const { path, params } = route;
@@ -228,6 +191,7 @@ function StylesIndiaShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#2C1E18]">
+      <AutoSeoManager path={route.path} params={route.params} />
       <Header currentPath={route.path} onNavigate={navigate} />
       <ToastContainer />
       <main className="flex-1">

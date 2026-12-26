@@ -39,6 +39,7 @@ import {
   PAGE_CONTENT_KEYS,
   mergePageContent,
 } from '../data/defaultPageContent';
+import { DEFAULT_SEO_CONFIG, mergeSeoConfig } from '../utils/seoEngine';
 import {
   BlogPost,
   CartItem,
@@ -55,6 +56,7 @@ import {
   Product,
   Review,
   SavedAddress,
+  SeoConfig,
   ShippingAddressSnapshot,
   SiteSettings,
   SupportTicket,
@@ -80,6 +82,7 @@ interface StoreContextValue {
   coupons: Coupon[];
   siteSettings: SiteSettings;
   pageContent: PageContentMap;
+  seoConfig: SeoConfig;
   reviews: Review[];
   catalogSyncedToDb: boolean;
   seedDatabaseCatalog: () => Promise<void>;
@@ -172,6 +175,8 @@ interface StoreContextValue {
   adminSaveSiteSettings: (settings: SiteSettings) => Promise<void>;
   adminSavePageContent: (pageKey: PageContentKey, content: Partial<PageContentDoc>) => Promise<void>;
   adminResetPageContent: (pageKey: PageContentKey) => Promise<void>;
+  adminSaveSeoConfig: (config: SeoConfig) => Promise<void>;
+  adminResetSeoConfig: () => Promise<void>;
   adminSaveBlog: (blog: Omit<BlogPost, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<BlogPost>;
   adminDeleteBlog: (blogId: string) => Promise<void>;
   adminSeedBlogs: () => Promise<void>;
@@ -219,6 +224,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [dbCoupons, setDbCoupons] = useState<Coupon[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [pageContent, setPageContent] = useState<PageContentMap>(DEFAULT_PAGE_CONTENT);
+  const [seoConfig, setSeoConfig] = useState<SeoConfig>(DEFAULT_SEO_CONFIG);
   const [reviews, setReviews] = useState<Review[]>([]);
 
   const [guestCart, setGuestCart] = useState<CartItem[]>(() => readJsonStorage(GUEST_CART_KEY, []));
@@ -372,6 +378,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (err) => console.error('Page content listener error:', err)
     );
 
+    const unsubSeoConfig = onSnapshot(
+      doc(db, 'seoConfig', 'global'),
+      (snap) => {
+        if (snap.exists()) {
+          setSeoConfig(mergeSeoConfig(snap.data() as Partial<SeoConfig>));
+        } else {
+          setSeoConfig(DEFAULT_SEO_CONFIG);
+        }
+      },
+      (err) => console.error('SEO config listener error:', err)
+    );
+
     const unsubBlogs = onSnapshot(
       query(collection(db, 'blogs'), where('status', '==', 'published')),
       (snap) => {
@@ -390,6 +408,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unsubReviews();
       unsubSettings();
       unsubPageContent();
+      unsubSeoConfig();
       unsubBlogs();
     };
   }, []);
@@ -1597,6 +1616,81 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [isAdmin, notify]
   );
 
+  const adminSaveSeoConfig = useCallback(
+    async (config: SeoConfig) => {
+      if (!isAdmin) return;
+      const cleanKeywords = (config.baseKeywords || [])
+        .map((k) => k.trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, 20);
+      const cleanRobots = (config.robotsDisallowPaths || [])
+        .map((p) => p.trim().slice(0, 120))
+        .filter(Boolean)
+        .slice(0, 20);
+      const cleanOverrides = (config.pageOverrides || [])
+        .slice(0, 40)
+        .map((o) => ({
+          key: (o.key || '').trim().slice(0, 180),
+          title: (o.title || '').trim().slice(0, 120),
+          description: (o.description || '').trim().slice(0, 300),
+          keywords: (o.keywords || [])
+            .map((k) => k.trim().slice(0, 60))
+            .filter(Boolean)
+            .slice(0, 12),
+          noIndex: Boolean(o.noIndex),
+        }))
+        .filter((o) => o.key);
+
+      const payload: Record<string, unknown> = {
+        autoMetaEnabled: Boolean(config.autoMetaEnabled),
+        autoSchemaEnabled: Boolean(config.autoSchemaEnabled),
+        autoAltTextEnabled: Boolean(config.autoAltTextEnabled),
+        autoCanonicalEnabled: Boolean(config.autoCanonicalEnabled),
+        autoRobotsEnabled: Boolean(config.autoRobotsEnabled),
+        autoSitemapIncludeProducts: Boolean(config.autoSitemapIncludeProducts),
+        siteName: (config.siteName || 'StylesIndia').trim().slice(0, 80),
+        titleTemplate: (config.titleTemplate || '{title} | {siteName}').trim().slice(0, 120),
+        defaultTitle: (config.defaultTitle || DEFAULT_SEO_CONFIG.defaultTitle).trim().slice(0, 120),
+        defaultDescription: (
+          config.defaultDescription || DEFAULT_SEO_CONFIG.defaultDescription
+        )
+          .trim()
+          .slice(0, 300),
+        defaultOgImage: (config.defaultOgImage || DEFAULT_SEO_CONFIG.defaultOgImage)
+          .trim()
+          .slice(0, 500),
+        baseKeywords: cleanKeywords.length > 0 ? cleanKeywords : DEFAULT_SEO_CONFIG.baseKeywords,
+        robotsDisallowPaths:
+          cleanRobots.length > 0 ? cleanRobots : DEFAULT_SEO_CONFIG.robotsDisallowPaths,
+        googleVerificationCode: (config.googleVerificationCode || '').trim().slice(0, 120),
+        bingVerificationCode: (config.bingVerificationCode || '').trim().slice(0, 120),
+        pageOverrides: cleanOverrides,
+        lastAuditScore: Math.max(0, Math.min(100, Math.round(Number(config.lastAuditScore) || 0))),
+        lastOptimizedAt: (config.lastOptimizedAt || new Date().toISOString()).slice(0, 40),
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        await setDoc(doc(db, 'seoConfig', 'global'), payload);
+        notify('Automated SEO settings saved and applied live.', 'success');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, 'seoConfig/global');
+      }
+    },
+    [isAdmin, notify]
+  );
+
+  const adminResetSeoConfig = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      await deleteDoc(doc(db, 'seoConfig', 'global'));
+      setSeoConfig(DEFAULT_SEO_CONFIG);
+      notify('Automated SEO settings reset to defaults.', 'info');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, 'seoConfig/global');
+    }
+  }, [isAdmin, notify]);
+
   const adminSaveBlog: StoreContextValue['adminSaveBlog'] = useCallback(
     async (blog) => {
       if (!isAdmin) throw new Error('Administrator access required.');
@@ -1726,6 +1820,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       coupons,
       siteSettings,
       pageContent,
+      seoConfig,
       reviews,
       catalogSyncedToDb,
       seedDatabaseCatalog,
@@ -1773,6 +1868,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminSaveSiteSettings,
       adminSavePageContent,
       adminResetPageContent,
+      adminSaveSeoConfig,
+      adminResetSeoConfig,
       adminSaveBlog,
       adminDeleteBlog,
       adminSeedBlogs,
@@ -1802,6 +1899,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       coupons,
       siteSettings,
       pageContent,
+      seoConfig,
       reviews,
       catalogSyncedToDb,
       seedDatabaseCatalog,
@@ -1849,6 +1947,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminSaveSiteSettings,
       adminSavePageContent,
       adminResetPageContent,
+      adminSaveSeoConfig,
+      adminResetSeoConfig,
       adminSaveBlog,
       adminDeleteBlog,
       adminSeedBlogs,

@@ -1512,11 +1512,223 @@ function escapeXml(str: string): string {
     .replace(/'/g, '&apos;');
 }
 
-app.get('/sitemap.xml', async (req: Request, res: Response) => {
+function resolveRequestBaseUrl(req: Request): string {
   const configuredBase = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
   const inferredBase = `${req.protocol}://${req.get('host')}`;
-  const baseUrl = configuredBase || inferredBase;
+  return configuredBase || inferredBase;
+}
+
+interface RemoteSeoConfig {
+  autoSitemapIncludeProducts: boolean;
+  defaultTitle: string;
+  defaultDescription: string;
+  defaultOgImage: string;
+  siteName: string;
+  robotsDisallowPaths: string[];
+  googleVerificationCode: string;
+  bingVerificationCode: string;
+}
+
+const DEFAULT_REMOTE_SEO: RemoteSeoConfig = {
+  autoSitemapIncludeProducts: true,
+  defaultTitle: "StylesIndia — Luxury Indian Ethnic Wear | Ladies' & Kids' Suits",
+  defaultDescription:
+    "Discover Your Style. Wear Your Elegance. Shop artisanal Ladies' Unstitched Embroidered Suits and royal Kids' Jodhpuri Suits at StylesIndia.",
+  defaultOgImage: '/assets/aistudio/stylesindia_80468ad8.png',
+  siteName: 'StylesIndia',
+  robotsDisallowPaths: [
+    '/admin',
+    '/edit-content',
+    '/cart',
+    '/checkout',
+    '/order-confirmation',
+    '/account',
+    '/orders',
+    '/wishlist',
+    '/track-order',
+    '/api/',
+  ],
+  googleVerificationCode: '',
+  bingVerificationCode: '',
+};
+
+let seoCache: { data: RemoteSeoConfig; expiresAt: number } | null = null;
+
+async function fetchFirestoreSeoConfig(): Promise<RemoteSeoConfig> {
+  if (seoCache && Date.now() < seoCache.expiresAt) return seoCache.data;
+  if (!FIREBASE_PROJECT_ID) return DEFAULT_REMOTE_SEO;
+  try {
+    const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID)}/documents/seoConfig/global`;
+    const resp = await fetch(restUrl);
+    if (!resp.ok) {
+      seoCache = { data: DEFAULT_REMOTE_SEO, expiresAt: Date.now() + 60_000 };
+      return DEFAULT_REMOTE_SEO;
+    }
+    const json = (await resp.json()) as {
+      fields?: {
+        autoSitemapIncludeProducts?: { booleanValue?: boolean };
+        defaultTitle?: { stringValue?: string };
+        defaultDescription?: { stringValue?: string };
+        defaultOgImage?: { stringValue?: string };
+        siteName?: { stringValue?: string };
+        googleVerificationCode?: { stringValue?: string };
+        bingVerificationCode?: { stringValue?: string };
+        robotsDisallowPaths?: { arrayValue?: { values?: { stringValue?: string }[] } };
+      };
+    };
+    const f = json.fields || {};
+    const disallow = (f.robotsDisallowPaths?.arrayValue?.values || [])
+      .map((v) => v.stringValue || '')
+      .filter(Boolean);
+    const data: RemoteSeoConfig = {
+      autoSitemapIncludeProducts:
+        f.autoSitemapIncludeProducts?.booleanValue ?? DEFAULT_REMOTE_SEO.autoSitemapIncludeProducts,
+      defaultTitle: f.defaultTitle?.stringValue || DEFAULT_REMOTE_SEO.defaultTitle,
+      defaultDescription: f.defaultDescription?.stringValue || DEFAULT_REMOTE_SEO.defaultDescription,
+      defaultOgImage: f.defaultOgImage?.stringValue || DEFAULT_REMOTE_SEO.defaultOgImage,
+      siteName: f.siteName?.stringValue || DEFAULT_REMOTE_SEO.siteName,
+      robotsDisallowPaths:
+        disallow.length > 0 ? disallow : DEFAULT_REMOTE_SEO.robotsDisallowPaths,
+      googleVerificationCode: f.googleVerificationCode?.stringValue || '',
+      bingVerificationCode: f.bingVerificationCode?.stringValue || '',
+    };
+    seoCache = { data, expiresAt: Date.now() + 60_000 };
+    return data;
+  } catch (err) {
+    console.warn('SEO config Firestore read skipped:', err);
+    return DEFAULT_REMOTE_SEO;
+  }
+}
+
+function escapeHtmlAttr(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+// AI-powered SEO metadata optimizer using fast gemini-3.5-flash-lite
+app.post('/api/seo/optimize', async (req: Request, res: Response) => {
+  try {
+    const body = req.body as {
+      title?: string;
+      description?: string;
+      kind?: 'page' | 'product' | 'blog';
+      category?: string;
+      fabric?: string;
+      price?: number;
+      currentKeywords?: string[];
+    };
+
+    const title = String(body.title || '').trim().slice(0, 180);
+    const description = String(body.description || '').trim().slice(0, 1200);
+    if (!title) {
+      return res.status(400).json({ error: 'Provide a page or product title to optimize.' });
+    }
+
+    const contextLines = [
+      `Type: ${body.kind || 'page'}`,
+      `Title: ${title}`,
+      description ? `Current content/description: ${description}` : '',
+      body.category ? `Category: ${String(body.category).slice(0, 120)}` : '',
+      body.fabric ? `Fabric: ${String(body.fabric).slice(0, 200)}` : '',
+      typeof body.price === 'number' && body.price > 0 ? `Price (INR): ₹${body.price}` : '',
+      Array.isArray(body.currentKeywords) && body.currentKeywords.length > 0
+        ? `Current keywords: ${body.currentKeywords.slice(0, 10).join(', ')}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const interaction = await callGeminiWithFallback(
+      ['gemini-3.5-flash-lite', 'gemini-helium'],
+      18000,
+      (ai, model) =>
+        ai.interactions.create({
+          model,
+          input: `Optimize the on-page SEO metadata for this StylesIndia Indian ethnic wear ${body.kind || 'page'}.\n${contextLines}\nRules:\n- seoTitle: 38 to 60 characters, include high-intent phrasing and "StylesIndia" if it fits cleanly.\n- seoDescription: 122 to 158 characters, compelling summary with a subtle call to action.\n- keywords: 6 to 10 relevant search keywords (no duplicates).\n- suggestedAltText: descriptive image alt text under 120 chars.`,
+          system_instruction:
+            'You are an e-commerce SEO specialist for StylesIndia, a luxury Indian ethnic wear boutique. Return strictly valid JSON matching the schema.',
+          generation_config: { thinking_level: 'minimal' },
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                seoTitle: { type: 'string' },
+                seoDescription: { type: 'string' },
+                keywords: { type: 'array', items: { type: 'string' } },
+                suggestedAltText: { type: 'string' },
+              },
+              required: ['seoTitle', 'seoDescription', 'keywords', 'suggestedAltText'],
+            },
+          },
+        })
+    );
+
+    const text = interaction.output_text?.trim();
+    if (!text) return res.status(502).json({ error: 'AI returned an empty SEO response.' });
+    const parsed = JSON.parse(
+      text.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim()
+    ) as {
+      seoTitle: string;
+      seoDescription: string;
+      keywords: string[];
+      suggestedAltText: string;
+    };
+
+    seoCache = null;
+    return res.json({
+      seoTitle: String(parsed.seoTitle || title).trim().slice(0, 120),
+      seoDescription: String(parsed.seoDescription || description).trim().slice(0, 300),
+      keywords: Array.isArray(parsed.keywords)
+        ? parsed.keywords.map((k) => String(k).trim().slice(0, 60)).filter(Boolean).slice(0, 12)
+        : [],
+      suggestedAltText: String(parsed.suggestedAltText || title).trim().slice(0, 160),
+    });
+  } catch (err: unknown) {
+    console.error('AI SEO optimize error:', err);
+    const status = getHttpStatusFromError(err);
+    const httpStatus = status === 429 ? 429 : status === 401 || status === 403 ? 500 : 500;
+    return res.status(httpStatus).json({
+      error:
+        status === 429
+          ? formatRateLimitMessage('AI SEO Optimizer', err)
+          : 'Could not optimize SEO right now. Please try again or use Rule-Based Auto-Optimize.',
+    });
+  }
+});
+
+// Dynamic robots.txt synchronized with Admin Auto SEO settings
+app.get('/robots.txt', async (req: Request, res: Response) => {
+  const baseUrl = resolveRequestBaseUrl(req);
+  const seo = await fetchFirestoreSeoConfig();
+  const disallowLines = seo.robotsDisallowPaths
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `Disallow: ${p.startsWith('/') ? p : `/${p}`}`);
+
+  const txt = [
+    'User-agent: *',
+    'Allow: /',
+    ...disallowLines,
+    '',
+    `Sitemap: ${baseUrl}/sitemap.xml`,
+    '',
+  ].join('\n');
+
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  return res.send(txt);
+});
+
+app.get('/sitemap.xml', async (req: Request, res: Response) => {
+  const baseUrl = resolveRequestBaseUrl(req);
   const today = new Date().toISOString().split('T')[0];
+  const seo = await fetchFirestoreSeoConfig();
 
   const staticPaths = [
     { path: '/', priority: '1.0', freq: 'daily' },
@@ -1532,9 +1744,10 @@ app.get('/sitemap.xml', async (req: Request, res: Response) => {
     { path: '/#/faqs', priority: '0.5', freq: 'monthly' },
   ];
 
-  const blogEntries: { loc: string; lastmod: string; priority: string; freq: string }[] = [];
+  const dynamicEntries: { loc: string; lastmod: string; priority: string; freq: string }[] = [];
 
   if (FIREBASE_PROJECT_ID) {
+    // Published blogs
     try {
       const restUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID)}/documents/blogs?pageSize=200`;
       const fsResp = await fetch(restUrl);
@@ -1553,10 +1766,9 @@ app.get('/sitemap.xml', async (req: Request, res: Response) => {
           const slug = docItem.fields?.slug?.stringValue;
           if (status === 'published' && slug) {
             const rawDate = docItem.fields?.publishedAt?.stringValue || today;
-            const lastmod = rawDate.slice(0, 10);
-            blogEntries.push({
+            dynamicEntries.push({
               loc: `${baseUrl}/#/blog/${encodeURIComponent(slug)}`,
-              lastmod,
+              lastmod: rawDate.slice(0, 10),
               priority: '0.8',
               freq: 'weekly',
             });
@@ -1565,6 +1777,67 @@ app.get('/sitemap.xml', async (req: Request, res: Response) => {
       }
     } catch (err) {
       console.warn('Sitemap Firestore blog read skipped:', err);
+    }
+
+    // Live products & categories (automatically included when enabled)
+    if (seo.autoSitemapIncludeProducts) {
+      try {
+        const prodUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID)}/documents/products?pageSize=300`;
+        const prodResp = await fetch(prodUrl);
+        if (prodResp.ok) {
+          const prodJson = (await prodResp.json()) as {
+            documents?: {
+              updateTime?: string;
+              fields?: {
+                slug?: { stringValue?: string };
+                availabilityStatus?: { stringValue?: string };
+              };
+            }[];
+          };
+          for (const docItem of prodJson.documents || []) {
+            const slug = docItem.fields?.slug?.stringValue;
+            if (!slug) continue;
+            const lastmod = (docItem.updateTime || today).slice(0, 10);
+            dynamicEntries.push({
+              loc: `${baseUrl}/#/product/${encodeURIComponent(slug)}`,
+              lastmod,
+              priority: '0.85',
+              freq: 'weekly',
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Sitemap Firestore product read skipped:', err);
+      }
+
+      try {
+        const catUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/${encodeURIComponent(FIRESTORE_DATABASE_ID)}/documents/categories?pageSize=50`;
+        const catResp = await fetch(catUrl);
+        if (catResp.ok) {
+          const catJson = (await catResp.json()) as {
+            documents?: {
+              updateTime?: string;
+              fields?: {
+                slug?: { stringValue?: string };
+                isActive?: { booleanValue?: boolean };
+              };
+            }[];
+          };
+          for (const docItem of catJson.documents || []) {
+            const slug = docItem.fields?.slug?.stringValue;
+            const isActive = docItem.fields?.isActive?.booleanValue !== false;
+            if (!slug || !isActive) continue;
+            dynamicEntries.push({
+              loc: `${baseUrl}/#/shop?category=${encodeURIComponent(slug)}`,
+              lastmod: (docItem.updateTime || today).slice(0, 10),
+              priority: '0.75',
+              freq: 'weekly',
+            });
+          }
+        }
+      } catch (err) {
+        console.warn('Sitemap Firestore category read skipped:', err);
+      }
     }
   }
 
@@ -1575,7 +1848,7 @@ app.get('/sitemap.xml', async (req: Request, res: Response) => {
       priority: s.priority,
       freq: s.freq,
     })),
-    ...blogEntries,
+    ...dynamicEntries,
   ];
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
@@ -1628,8 +1901,10 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    const indexHtmlPath = path.join(distPath, 'index.html');
     app.use(
       express.static(distPath, {
+        index: false,
         maxAge: '7d',
         setHeaders(res, filePath) {
           if (filePath.endsWith('.html')) {
@@ -1639,9 +1914,55 @@ async function startServer() {
         },
       })
     );
-    app.get('*', (_req, res) => {
+    app.get('*', async (req, res) => {
       res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.setHeader('Cache-Control', 'no-cache');
+      try {
+        let html = fs.readFileSync(indexHtmlPath, 'utf-8');
+        const seo = await fetchFirestoreSeoConfig();
+        const baseUrl = resolveRequestBaseUrl(req);
+        const ogImage = /^https?:\/\//i.test(seo.defaultOgImage)
+          ? seo.defaultOgImage
+          : `${baseUrl}${seo.defaultOgImage.startsWith('/') ? '' : '/'}${seo.defaultOgImage}`;
+        const safeTitle = escapeHtmlAttr(seo.defaultTitle);
+        const safeDesc = escapeHtmlAttr(seo.defaultDescription);
+        const safeOgImg = escapeHtmlAttr(ogImage);
+        const safeBase = escapeHtmlAttr(`${baseUrl}/`);
+
+        html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+        html = html.replace(
+          /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+          `<meta name="description" content="${safeDesc}" />`
+        );
+        html = html.replace(
+          /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:title" content="${safeTitle}" />`
+        );
+        html = html.replace(
+          /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:description" content="${safeDesc}" />`
+        );
+        html = html.replace(
+          /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+          `<meta property="og:image" content="${safeOgImg}" />`
+        );
+        const injectedTags = [
+          `<link rel="canonical" href="${safeBase}" />`,
+          `<meta property="og:url" content="${safeBase}" />`,
+          seo.googleVerificationCode
+            ? `<meta name="google-site-verification" content="${escapeHtmlAttr(seo.googleVerificationCode)}" />`
+            : '',
+          seo.bingVerificationCode
+            ? `<meta name="msvalidate.01" content="${escapeHtmlAttr(seo.bingVerificationCode)}" />`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n    ');
+        html = html.replace('</head>', `    ${injectedTags}\n  </head>`);
+        return res.send(html);
+      } catch {
+        return res.sendFile(indexHtmlPath);
+      }
     });
   }
 

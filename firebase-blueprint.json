@@ -340,6 +340,33 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["pageKey", "updatedAt"]
+    },
+    "SeoConfig": {
+      "title": "SeoConfig",
+      "description": "Global automated SEO settings, templates, robots rules, verification codes, and per-page/product metadata overrides.",
+      "type": "object",
+      "properties": {
+        "autoMetaEnabled": { "type": "boolean" },
+        "autoSchemaEnabled": { "type": "boolean" },
+        "autoAltTextEnabled": { "type": "boolean" },
+        "autoCanonicalEnabled": { "type": "boolean" },
+        "autoRobotsEnabled": { "type": "boolean" },
+        "autoSitemapIncludeProducts": { "type": "boolean" },
+        "siteName": { "type": "string", "maxLength": 80 },
+        "titleTemplate": { "type": "string", "maxLength": 120 },
+        "defaultTitle": { "type": "string", "maxLength": 120 },
+        "defaultDescription": { "type": "string", "maxLength": 300 },
+        "defaultOgImage": { "type": "string", "maxLength": 500 },
+        "baseKeywords": { "type": "array", "description": "Up to 20 base SEO keywords" },
+        "robotsDisallowPaths": { "type": "array", "description": "Up to 20 disallow path prefixes for robots.txt" },
+        "googleVerificationCode": { "type": "string", "maxLength": 120 },
+        "bingVerificationCode": { "type": "string", "maxLength": 120 },
+        "pageOverrides": { "type": "array", "description": "Up to 40 per-route or per-product SEO overrides" },
+        "lastAuditScore": { "type": "number" },
+        "lastOptimizedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["autoMetaEnabled", "autoSchemaEnabled", "autoAltTextEnabled", "autoCanonicalEnabled", "autoRobotsEnabled", "autoSitemapIncludeProducts", "siteName", "titleTemplate", "defaultTitle", "defaultDescription", "updatedAt"]
     }
   },
   "firestore": {
@@ -406,6 +433,10 @@
     "/pageContent/{pageId}": {
       "schema": { "$ref": "#/entities/PageContent" },
       "description": "Publicly readable per-page editable content (wholesale, about, contact, home, faqs, policies); admin-only mutations."
+    },
+    "/seoConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SeoConfig" },
+      "description": "Publicly readable global automated SEO configuration & overrides; admin-only mutations."
     }
   }
 }
