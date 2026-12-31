@@ -27,6 +27,17 @@
     font-family: var(--font-serif);
     text-wrap: balance;
   }
+
+  button, a, input, select, textarea {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* Defer layout/paint for offscreen sections on mobile & tablet devices */
+.atelier-defer-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
 }
 
 .tabular-nums {
@@ -74,6 +85,13 @@ textarea:focus-visible {
 .atelier-hero-zoom {
   animation: atelier-kenburns 18s ease-in-out infinite alternate;
   will-change: transform;
+}
+
+@media (max-width: 767px) {
+  .atelier-hero-zoom {
+    animation: none;
+    will-change: auto;
+  }
 }
 
 .atelier-ticker-track {

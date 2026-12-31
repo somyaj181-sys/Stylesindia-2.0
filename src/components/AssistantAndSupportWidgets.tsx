@@ -508,7 +508,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
   return (
     <>
       {/* Single Floating Help & AI Assistant Button (levitating up & down in bottom-right) */}
-      <div className="fixed bottom-6 right-5 z-40 atelier-float-wrap flex flex-col items-center">
+      <div className="fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40 atelier-float-wrap flex flex-col items-center">
         <button
           type="button"
           onClick={toggleHub}
@@ -520,7 +520,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
           }
           className={`${
             isOpen ? '' : 'atelier-float-hub'
-          } relative h-12 px-5 rounded-full bg-[#7A2331] text-[#FAF7F2] border border-[#B89352]/80 shadow-[0_14px_28px_-6px_rgba(44,30,24,0.45),0_4px_12px_-2px_rgba(122,35,49,0.32)] hover:bg-[#5F1924] hover:border-[#B89352] hover:scale-[1.03] active:scale-[0.97] transition-[background-color,border-color,transform] duration-200 flex items-center gap-2.5 text-xs font-medium tracking-wide whitespace-nowrap`}
+          } relative h-12 px-5 rounded-full bg-[#7A2331] text-[#FAF7F2] border border-[#B89352]/80 shadow-[0_14px_28px_-6px_rgba(44,30,24,0.45),0_4px_12px_-2px_rgba(122,35,49,0.32)] hover:bg-[#5F1924] hover:border-[#B89352] hover:scale-[1.03] active:scale-[0.97] transition-[background-color,border-color,transform] duration-200 flex items-center gap-2.5 text-xs font-medium tracking-wide whitespace-nowrap touch-manipulation`}
         >
           {isOpen ? (
             <>
@@ -561,7 +561,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.97 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="fixed bottom-22 right-4 sm:right-5 z-50 w-[calc(100vw-2rem)] max-w-md bg-[#FAF7F2] border border-[#E6DCCE] shadow-[0_24px_56px_-16px_rgba(44,30,24,0.42)] flex flex-col max-h-[78vh] overflow-hidden"
+            className="fixed bottom-[calc(max(1.25rem,env(safe-area-inset-bottom))+4rem)] right-[max(1rem,env(safe-area-inset-right))] z-50 w-[calc(100vw-2rem)] max-w-md bg-[#FAF7F2] border border-[#E6DCCE] shadow-[0_24px_56px_-16px_rgba(44,30,24,0.42)] flex flex-col max-h-[76dvh] overflow-hidden"
           >
             {/* Header + Tab Switcher */}
             <div className="bg-[#2C1E18] text-[#FAF7F2] shrink-0">
@@ -620,7 +620,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
 
             {activeTab === 'assistant' ? (
               <>
-                <div className="flex-1 overflow-y-auto p-4 space-y-3.5 min-h-[260px]">
+                <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3.5 min-h-[220px] sm:min-h-[260px]">
                   {messages.map((msg) => (
                     <div
                       key={msg.id}
@@ -716,7 +716,7 @@ export const AssistantAndSupportWidgets: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="flex-1 overflow-y-auto p-5">
+              <div className="flex-1 overflow-y-auto overscroll-contain p-5">
                 <SupportTicketForm
                   prefillSubject={escalationPrefill.subject}
                   prefillMessage={escalationPrefill.message}

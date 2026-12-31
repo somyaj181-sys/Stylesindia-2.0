@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -10,23 +10,82 @@ import { CartDrawer } from './components/CartDrawer';
 import { AssistantAndSupportWidgets } from './components/AssistantAndSupportWidgets';
 import { AutoSeoManager } from './components/AutoSeoManager';
 import { HomePage } from './pages/HomePage';
-import { CatalogPage } from './pages/CatalogPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { StyleProfilePage } from './pages/StyleProfilePage';
-import { CartPage, CheckoutPage, OrderConfirmationPage } from './pages/CartCheckoutPages';
-import { AccountPage, OrdersPage, TrackOrderPage, WishlistPage } from './pages/AccountOrdersPages';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { EditContentPage } from './pages/EditContentPage';
-import { BlogDetailPage, BlogHomePage } from './pages/BlogPages';
-import { WholesalePage } from './pages/WholesalePage';
-import {
-  AboutUsPage,
-  ContactUsPage,
-  CustomerSupportPage,
-  FaqPage,
-  PolicyPage,
-} from './pages/InfoAndPolicyPages';
 import { Order } from './types/store';
+
+// Code-split secondary routes so mobile/tablet visitors download only the homepage bundle initially
+const CatalogPage = lazy(() =>
+  import('./pages/CatalogPage').then((m) => ({ default: m.CatalogPage }))
+);
+const ProductDetailPage = lazy(() =>
+  import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
+);
+const StyleProfilePage = lazy(() =>
+  import('./pages/StyleProfilePage').then((m) => ({ default: m.StyleProfilePage }))
+);
+const CartPage = lazy(() =>
+  import('./pages/CartCheckoutPages').then((m) => ({ default: m.CartPage }))
+);
+const CheckoutPage = lazy(() =>
+  import('./pages/CartCheckoutPages').then((m) => ({ default: m.CheckoutPage }))
+);
+const OrderConfirmationPage = lazy(() =>
+  import('./pages/CartCheckoutPages').then((m) => ({ default: m.OrderConfirmationPage }))
+);
+const AccountPage = lazy(() =>
+  import('./pages/AccountOrdersPages').then((m) => ({ default: m.AccountPage }))
+);
+const OrdersPage = lazy(() =>
+  import('./pages/AccountOrdersPages').then((m) => ({ default: m.OrdersPage }))
+);
+const TrackOrderPage = lazy(() =>
+  import('./pages/AccountOrdersPages').then((m) => ({ default: m.TrackOrderPage }))
+);
+const WishlistPage = lazy(() =>
+  import('./pages/AccountOrdersPages').then((m) => ({ default: m.WishlistPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
+const EditContentPage = lazy(() =>
+  import('./pages/EditContentPage').then((m) => ({ default: m.EditContentPage }))
+);
+const BlogHomePage = lazy(() =>
+  import('./pages/BlogPages').then((m) => ({ default: m.BlogHomePage }))
+);
+const BlogDetailPage = lazy(() =>
+  import('./pages/BlogPages').then((m) => ({ default: m.BlogDetailPage }))
+);
+const WholesalePage = lazy(() =>
+  import('./pages/WholesalePage').then((m) => ({ default: m.WholesalePage }))
+);
+const AboutUsPage = lazy(() =>
+  import('./pages/InfoAndPolicyPages').then((m) => ({ default: m.AboutUsPage }))
+);
+const ContactUsPage = lazy(() =>
+  import('./pages/InfoAndPolicyPages').then((m) => ({ default: m.ContactUsPage }))
+);
+const CustomerSupportPage = lazy(() =>
+  import('./pages/InfoAndPolicyPages').then((m) => ({ default: m.CustomerSupportPage }))
+);
+const FaqPage = lazy(() =>
+  import('./pages/InfoAndPolicyPages').then((m) => ({ default: m.FaqPage }))
+);
+const PolicyPage = lazy(() =>
+  import('./pages/InfoAndPolicyPages').then((m) => ({ default: m.PolicyPage }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      className="min-h-[55vh] flex flex-col items-center justify-center bg-[#FAF7F2] text-[#6B584C] gap-3"
+      role="status"
+      aria-live="polite"
+    >
+      <span className="w-6 h-6 rounded-full border-2 border-[#E6DCCE] border-t-[#7A2331] animate-spin" />
+      <span className="text-xs tracking-[0.18em] uppercase">Loading...</span>
+    </div>
+  );
+}
 
 function parseHashRoute(): { path: string; params: URLSearchParams } {
   const raw = window.location.hash.replace(/^#/, '') || '/';
@@ -200,9 +259,11 @@ function StylesIndiaShell() {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.28, ease: ATELIER_EASE }}
+            transition={{ duration: 0.24, ease: ATELIER_EASE }}
           >
-            {pageContent}
+            <Suspense fallback={<RouteLoadingFallback />}>
+              {pageContent}
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </main>

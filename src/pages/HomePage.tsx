@@ -89,6 +89,9 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           }
           fallbackTitle="StylesIndia Couture"
           className="absolute inset-0 w-full h-full object-cover object-center atelier-hero-zoom"
+          loading="eager"
+          decoding="sync"
+          fetchPriority="high"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#1F1410]/90 via-[#2C1E18]/45 to-[#2C1E18]/15" />
 
@@ -227,7 +230,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       </section>
 
       {/* 3. Curated Showcase (Trending · New Arrivals · Best Sellers) */}
-      <section className="bg-[#F3ECE1]/60 border-y border-[#E6DCCE]/80 py-16 lg:py-20">
+      <section className="atelier-defer-section bg-[#F3ECE1]/60 border-y border-[#E6DCCE]/80 py-16 lg:py-20">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8">
           <ScrollReveal className="flex flex-col sm:flex-row sm:items-end justify-between gap-6 mb-10">
             <div>
@@ -288,7 +291,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       </section>
 
       {/* 4. Personalized Recommendations ("Picked for Your Style") */}
-      <section className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
+      <section className="atelier-defer-section max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
         <ScrollReveal className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
             <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">
@@ -331,7 +334,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
       <TrustMarquee />
 
       {/* 5. Customer Testimonials & Newsletter */}
-      <section className="bg-[#F3ECE1]/70 border-t border-[#E6DCCE]">
+      <section className="atelier-defer-section bg-[#F3ECE1]/70 border-t border-[#E6DCCE]">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-20">
           <ScrollReveal className="mb-12">
             <p className="text-xs tracking-[0.2em] text-[#B89352] mb-2">Verified Patrons</p>

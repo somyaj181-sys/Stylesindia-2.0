@@ -7,6 +7,9 @@ interface SmartImageProps {
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  loading?: 'eager' | 'lazy';
+  decoding?: 'async' | 'sync' | 'auto';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 export const SmartImage: React.FC<SmartImageProps> = ({
@@ -14,6 +17,9 @@ export const SmartImage: React.FC<SmartImageProps> = ({
   alt,
   className = '',
   fallbackTitle,
+  loading = 'lazy',
+  decoding = 'async',
+  fetchPriority,
 }) => {
   const [failed, setFailed] = useState(false);
   const resolvedSrc = resolveMediaUrl(src);
@@ -53,7 +59,9 @@ export const SmartImage: React.FC<SmartImageProps> = ({
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
-      loading="lazy"
+      loading={loading}
+      decoding={decoding}
+      fetchPriority={fetchPriority}
     />
   );
 };
