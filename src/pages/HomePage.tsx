@@ -6,6 +6,7 @@ import { CUSTOMER_TESTIMONIALS, HERO_BANNER_IMAGE } from '../data/seedCatalog';
 import { getPersonalizedRecommendations } from '../utils/recommendations';
 import { ProductCard } from '../components/ProductCard';
 import { SmartImage } from '../components/SmartImage';
+import { PromoDiscountPopup } from '../components/PromoDiscountPopup';
 import {
   ATELIER_EASE,
   CraftMarquee,
@@ -28,6 +29,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
     isAdmin,
     siteSettings,
     pageContent,
+    promoPopup,
     styleProfile,
     cart,
     wishlist,
@@ -400,6 +402,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
           </ScrollReveal>
         </div>
       </section>
+
+      <PromoDiscountPopup config={promoPopup} onNavigate={onNavigate} />
     </div>
   );
 };

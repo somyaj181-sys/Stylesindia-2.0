@@ -9,6 +9,7 @@ import {
   Headphones,
   ImagePlus,
   Loader2,
+  Megaphone,
   Package,
   Plus,
   Settings,
@@ -39,6 +40,7 @@ import { uploadProductImageFile } from '../lib/imageUpload';
 import { AdminOrdersTab } from '../components/AdminOrdersTab';
 import { AdminBlogTab } from '../components/AdminBlogTab';
 import { AdminSeoTab } from '../components/AdminSeoTab';
+import { AdminPromoPopupTab } from '../components/AdminPromoPopupTab';
 
 interface AdminDashboardPageProps {
   onNavigate: (path: string) => void;
@@ -57,6 +59,7 @@ type AdminTab =
   | 'reviews'
   | 'blog'
   | 'seo'
+  | 'promo'
   | 'settings';
 
 const ORDER_STATUSES: OrderStatus[] = [
@@ -144,6 +147,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     'reviews',
     'blog',
     'seo',
+    'promo',
     'settings',
   ];
   const resolvedInitialTab: AdminTab =
@@ -531,6 +535,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     { key: 'reviews', label: `Reviews (${allReviews.length})`, icon: <Star className="w-4 h-4" /> },
     { key: 'blog', label: 'AI Blog Assistant', icon: <Sparkles className="w-4 h-4" /> },
     { key: 'seo', label: 'Auto SEO', icon: <Globe className="w-4 h-4" /> },
+    { key: 'promo', label: 'Promo Popup', icon: <Megaphone className="w-4 h-4" /> },
     { key: 'settings', label: 'Edit Content & Address', icon: <Edit3 className="w-4 h-4" /> },
   ];
 
@@ -1500,6 +1505,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
           {/* 9B. AUTOMATED SEO */}
           {activeTab === 'seo' && <AdminSeoTab onNavigate={onNavigate} />}
+
+          {/* 9C. PROMOTIONAL DISCOUNT POPUP */}
+          {activeTab === 'promo' && <AdminPromoPopupTab onNavigate={onNavigate} />}
 
           {/* 10. STOREFRONT, RECOMMENDATION & CHATBOT CONFIG */}
           {activeTab === 'settings' && (

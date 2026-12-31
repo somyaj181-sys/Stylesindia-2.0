@@ -441,6 +441,31 @@ service cloud.firestore {
       data.updatedAt is timestamp;
     }
 
+    function isValidPromoPopupConfig(data) {
+      return data.keys().hasAll([
+        'enabled', 'eyebrow', 'heading', 'discountText', 'description',
+        'ctaLabel', 'ctaUrl', 'imageUrl', 'delaySeconds', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'enabled', 'eyebrow', 'heading', 'discountText', 'description',
+        'ctaLabel', 'ctaUrl', 'footnote', 'imageUrl', 'startDate',
+        'endDate', 'delaySeconds', 'updatedAt'
+      ]) &&
+      data.enabled is bool &&
+      isBoundedString(data.eyebrow, 1, 80) &&
+      isBoundedString(data.heading, 2, 140) &&
+      isBoundedString(data.discountText, 2, 80) &&
+      isBoundedString(data.description, 4, 400) &&
+      isBoundedString(data.ctaLabel, 1, 60) &&
+      isBoundedString(data.ctaUrl, 1, 300) &&
+      isOptionalString(data, 'footnote', 120) &&
+      isBoundedString(data.imageUrl, 1, 500) &&
+      isOptionalString(data, 'startDate', 20) &&
+      isOptionalString(data, 'endDate', 20) &&
+      data.delaySeconds is number && data.delaySeconds >= 0 && data.delaySeconds <= 30 &&
+      data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Admins registry: Admin-only read/write
@@ -664,6 +689,15 @@ service cloud.firestore {
       allow create: if isValidId(configId) && isValidSeoConfig(incoming()) && incoming().updatedAt == request.time && isAdmin();
       allow update: if isValidId(configId) && isValidSeoConfig(incoming()) && incoming().updatedAt == request.time && isAdmin();
       allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // Homepage Promotional Discount Popup: Public storefront read, Admin-only write
+    match /promoPopup/{popupId} {
+      allow get: if isValidId(popupId);
+      allow list: if true;
+      allow create: if isValidId(popupId) && isValidPromoPopupConfig(incoming()) && incoming().updatedAt == request.time && isAdmin();
+      allow update: if isValidId(popupId) && isValidPromoPopupConfig(incoming()) && incoming().updatedAt == request.time && isAdmin();
+      allow delete: if isValidId(popupId) && isAdmin();
     }
   }
 }

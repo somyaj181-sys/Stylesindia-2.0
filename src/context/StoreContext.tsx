@@ -40,6 +40,7 @@ import {
   mergePageContent,
 } from '../data/defaultPageContent';
 import { DEFAULT_SEO_CONFIG, mergeSeoConfig } from '../utils/seoEngine';
+import { DEFAULT_PROMO_POPUP, mergePromoPopupConfig } from '../data/defaultPromoPopup';
 import {
   BlogPost,
   CartItem,
@@ -54,6 +55,7 @@ import {
   PageContentMap,
   PaymentMethod,
   Product,
+  PromoPopupConfig,
   Review,
   SavedAddress,
   SeoConfig,
@@ -83,6 +85,7 @@ interface StoreContextValue {
   siteSettings: SiteSettings;
   pageContent: PageContentMap;
   seoConfig: SeoConfig;
+  promoPopup: PromoPopupConfig;
   reviews: Review[];
   catalogSyncedToDb: boolean;
   seedDatabaseCatalog: () => Promise<void>;
@@ -177,6 +180,8 @@ interface StoreContextValue {
   adminResetPageContent: (pageKey: PageContentKey) => Promise<void>;
   adminSaveSeoConfig: (config: SeoConfig) => Promise<void>;
   adminResetSeoConfig: () => Promise<void>;
+  adminSavePromoPopup: (config: PromoPopupConfig) => Promise<void>;
+  adminResetPromoPopup: () => Promise<void>;
   adminSaveBlog: (blog: Omit<BlogPost, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => Promise<BlogPost>;
   adminDeleteBlog: (blogId: string) => Promise<void>;
   adminSeedBlogs: () => Promise<void>;
@@ -188,11 +193,6 @@ interface StoreContextValue {
   setSupportOpen: (open: boolean) => void;
   chatOpen: boolean;
   setChatOpen: (open: boolean) => void;
-  tryOnOpen: boolean;
-  setTryOnOpen: (open: boolean) => void;
-  tryOnProductId: string | null;
-  setTryOnProductId: (productId: string | null) => void;
-  openTryOn: (productId?: string) => void;
   toasts: ToastNotice[];
   notify: (message: string, type?: 'success' | 'error' | 'info') => void;
   dismissToast: (id: string) => void;
@@ -225,6 +225,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [pageContent, setPageContent] = useState<PageContentMap>(DEFAULT_PAGE_CONTENT);
   const [seoConfig, setSeoConfig] = useState<SeoConfig>(DEFAULT_SEO_CONFIG);
+  const [promoPopup, setPromoPopup] = useState<PromoPopupConfig>(DEFAULT_PROMO_POPUP);
   const [reviews, setReviews] = useState<Review[]>([]);
 
   const [guestCart, setGuestCart] = useState<CartItem[]>(() => readJsonStorage(GUEST_CART_KEY, []));
@@ -252,18 +253,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
-  const [tryOnOpen, setTryOnOpen] = useState(false);
-  const [tryOnProductId, setTryOnProductId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
-
-  const openTryOn = useCallback((productId?: string) => {
-    setChatOpen(false);
-    setSupportOpen(false);
-    if (productId) {
-      setTryOnProductId(productId);
-    }
-    setTryOnOpen(true);
-  }, []);
 
   const notify = useCallback((message: string, type: 'success' | 'error' | 'info' = 'success') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -390,6 +380,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       (err) => console.error('SEO config listener error:', err)
     );
 
+    const unsubPromoPopup = onSnapshot(
+      doc(db, 'promoPopup', 'homepage'),
+      (snap) => {
+        if (snap.exists()) {
+          setPromoPopup(mergePromoPopupConfig(snap.data() as Partial<PromoPopupConfig>));
+        } else {
+          setPromoPopup(DEFAULT_PROMO_POPUP);
+        }
+      },
+      (err) => console.error('Promo popup listener error:', err)
+    );
+
     const unsubBlogs = onSnapshot(
       query(collection(db, 'blogs'), where('status', '==', 'published')),
       (snap) => {
@@ -409,6 +411,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unsubSettings();
       unsubPageContent();
       unsubSeoConfig();
+      unsubPromoPopup();
       unsubBlogs();
     };
   }, []);
@@ -1691,6 +1694,47 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [isAdmin, notify]);
 
+  const adminSavePromoPopup = useCallback(
+    async (config: PromoPopupConfig) => {
+      if (!isAdmin) return;
+      const delayNum = Number(config.delaySeconds);
+      const payload: Record<string, unknown> = {
+        enabled: Boolean(config.enabled),
+        eyebrow: (config.eyebrow || DEFAULT_PROMO_POPUP.eyebrow).trim().slice(0, 80),
+        heading: (config.heading || DEFAULT_PROMO_POPUP.heading).trim().slice(0, 140),
+        discountText: (config.discountText || DEFAULT_PROMO_POPUP.discountText).trim().slice(0, 80),
+        description: (config.description || DEFAULT_PROMO_POPUP.description).trim().slice(0, 400),
+        ctaLabel: (config.ctaLabel || DEFAULT_PROMO_POPUP.ctaLabel).trim().slice(0, 60),
+        ctaUrl: (config.ctaUrl || DEFAULT_PROMO_POPUP.ctaUrl).trim().slice(0, 300),
+        footnote: (config.footnote || '').trim().slice(0, 120),
+        imageUrl: (config.imageUrl || DEFAULT_PROMO_POPUP.imageUrl).trim().slice(0, 500),
+        startDate: (config.startDate || '').trim().slice(0, 20),
+        endDate: (config.endDate || '').trim().slice(0, 20),
+        delaySeconds: Number.isFinite(delayNum) ? Math.max(0, Math.min(30, delayNum)) : 2,
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        await setDoc(doc(db, 'promoPopup', 'homepage'), payload);
+        notify('Promotional popup saved and live on the homepage.', 'success');
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, 'promoPopup/homepage');
+      }
+    },
+    [isAdmin, notify]
+  );
+
+  const adminResetPromoPopup = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      await deleteDoc(doc(db, 'promoPopup', 'homepage'));
+      setPromoPopup(DEFAULT_PROMO_POPUP);
+      notify('Promotional popup restored to defaults.', 'info');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, 'promoPopup/homepage');
+    }
+  }, [isAdmin, notify]);
+
   const adminSaveBlog: StoreContextValue['adminSaveBlog'] = useCallback(
     async (blog) => {
       if (!isAdmin) throw new Error('Administrator access required.');
@@ -1821,6 +1865,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       siteSettings,
       pageContent,
       seoConfig,
+      promoPopup,
       reviews,
       catalogSyncedToDb,
       seedDatabaseCatalog,
@@ -1870,6 +1915,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminResetPageContent,
       adminSaveSeoConfig,
       adminResetSeoConfig,
+      adminSavePromoPopup,
+      adminResetPromoPopup,
       adminSaveBlog,
       adminDeleteBlog,
       adminSeedBlogs,
@@ -1879,11 +1926,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSupportOpen,
       chatOpen,
       setChatOpen,
-      tryOnOpen,
-      setTryOnOpen,
-      tryOnProductId,
-      setTryOnProductId,
-      openTryOn,
       toasts,
       notify,
       dismissToast,
@@ -1900,6 +1942,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       siteSettings,
       pageContent,
       seoConfig,
+      promoPopup,
       reviews,
       catalogSyncedToDb,
       seedDatabaseCatalog,
@@ -1949,15 +1992,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       adminResetPageContent,
       adminSaveSeoConfig,
       adminResetSeoConfig,
+      adminSavePromoPopup,
+      adminResetPromoPopup,
       adminSaveBlog,
       adminDeleteBlog,
       adminSeedBlogs,
       cartDrawerOpen,
       supportOpen,
       chatOpen,
-      tryOnOpen,
-      tryOnProductId,
-      openTryOn,
       toasts,
       notify,
       dismissToast,

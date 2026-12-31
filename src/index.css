@@ -97,6 +97,44 @@ textarea:focus-visible {
   animation: atelier-slide-right 30s linear infinite;
 }
 
+@keyframes atelier-levitate {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -14px, 0);
+  }
+}
+
+@keyframes atelier-levitate-shadow {
+  0%, 100% {
+    transform: scaleX(1) scaleY(1);
+    opacity: 0.38;
+  }
+  50% {
+    transform: scaleX(0.72) scaleY(0.78);
+    opacity: 0.16;
+  }
+}
+
+.atelier-float-hub {
+  animation: atelier-levitate 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.atelier-float-hub:hover {
+  animation-play-state: paused;
+}
+
+.atelier-float-shadow {
+  animation: atelier-levitate-shadow 2.8s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.atelier-float-wrap:hover .atelier-float-shadow {
+  animation-play-state: paused;
+}
+
 .atelier-cta-sheen {
   position: relative;
   overflow: hidden;
@@ -122,9 +160,9 @@ textarea:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *:not(.atelier-ticker-track),
-  *:not(.atelier-ticker-track)::before,
-  *:not(.atelier-ticker-track)::after {
+  *:not(.atelier-ticker-track):not(.atelier-float-hub):not(.atelier-float-shadow),
+  *:not(.atelier-ticker-track):not(.atelier-float-hub):not(.atelier-float-shadow)::before,
+  *:not(.atelier-ticker-track):not(.atelier-float-hub):not(.atelier-float-shadow)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -139,6 +177,14 @@ textarea:focus-visible {
   }
   .atelier-ticker-right {
     animation-duration: 46s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .atelier-float-hub {
+    animation-duration: 3.4s !important;
+    animation-iteration-count: infinite !important;
+  }
+  .atelier-float-shadow {
+    animation-duration: 3.4s !important;
     animation-iteration-count: infinite !important;
   }
 }

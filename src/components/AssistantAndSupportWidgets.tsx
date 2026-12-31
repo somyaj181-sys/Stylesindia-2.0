@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Headphones, MessageSquare, Send, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { apiUrl } from '../lib/api';
@@ -203,7 +204,6 @@ export const AssistantAndSupportWidgets: React.FC = () => {
     setChatOpen,
     supportOpen,
     setSupportOpen,
-    setTryOnOpen,
   } = useStore();
 
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
@@ -479,192 +479,253 @@ export const AssistantAndSupportWidgets: React.FC = () => {
     setSupportOpen(true);
   };
 
+  const isOpen = chatOpen || supportOpen;
+  const activeTab: 'assistant' | 'support' = supportOpen ? 'support' : 'assistant';
+
+  const openPanel = (tab: 'assistant' | 'support') => {
+    if (tab === 'assistant') {
+      setSupportOpen(false);
+      setChatOpen(true);
+    } else {
+      setChatOpen(false);
+      setSupportOpen(true);
+    }
+  };
+
+  const closePanel = () => {
+    setChatOpen(false);
+    setSupportOpen(false);
+  };
+
+  const toggleHub = () => {
+    if (isOpen) {
+      closePanel();
+    } else {
+      openPanel('assistant');
+    }
+  };
+
   return (
     <>
-      {/* Floating Action Dock (Bottom Right, compact so mobile sticky cap is respected) */}
-      <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2.5">
+      {/* Single Floating Help & AI Assistant Button (levitating up & down in bottom-right) */}
+      <div className="fixed bottom-6 right-5 z-40 atelier-float-wrap flex flex-col items-center">
         <button
           type="button"
-          onClick={() => {
-            setChatOpen(false);
-            setTryOnOpen(false);
-            setSupportOpen(!supportOpen);
-          }}
-          aria-label="Open Customer Support"
-          className="h-11 px-4 bg-[#FAF7F2] text-[#2C1E18] border border-[#2C1E18]/25 shadow-md hover:border-[#7A2331] hover:text-[#7A2331] transition-colors flex items-center gap-2 text-xs font-medium whitespace-nowrap"
+          onClick={toggleHub}
+          aria-expanded={isOpen}
+          aria-label={
+            isOpen
+              ? 'Close Help and AI Assistant'
+              : 'Open Help and AI Assistant'
+          }
+          className={`${
+            isOpen ? '' : 'atelier-float-hub'
+          } relative h-12 px-5 rounded-full bg-[#7A2331] text-[#FAF7F2] border border-[#B89352]/80 shadow-[0_14px_28px_-6px_rgba(44,30,24,0.45),0_4px_12px_-2px_rgba(122,35,49,0.32)] hover:bg-[#5F1924] hover:border-[#B89352] hover:scale-[1.03] active:scale-[0.97] transition-[background-color,border-color,transform] duration-200 flex items-center gap-2.5 text-xs font-medium tracking-wide whitespace-nowrap`}
         >
-          <Headphones className="w-4 h-4 text-[#7A2331]" />
-          <span className="hidden sm:inline">Customer Support</span>
+          {isOpen ? (
+            <>
+              <X className="w-4 h-4 text-[#FAF7F2]" />
+              <span>Close</span>
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center -space-x-1" aria-hidden="true">
+                <MessageSquare className="w-4 h-4 text-[#FAF7F2]" />
+                <Headphones className="w-3.5 h-3.5 text-[#E8C98A]" />
+              </span>
+              <span className="sm:hidden">Help &amp; AI</span>
+              <span className="hidden sm:inline">Help &amp; AI Assistant</span>
+            </>
+          )}
         </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setSupportOpen(false);
-            setTryOnOpen(false);
-            setChatOpen(!chatOpen);
-          }}
-          aria-label="Open StylesIndia Assistant"
-          className="h-11 px-4 bg-[#7A2331] text-white shadow-md hover:bg-[#5F1924] transition-colors flex items-center gap-2 text-xs font-medium whitespace-nowrap"
-        >
-          <MessageSquare className="w-4 h-4" />
-          <span>StylesIndia Assistant</span>
-        </button>
+        {!isOpen && (
+          <span
+            aria-hidden="true"
+            className="atelier-float-shadow mt-1.5 h-2 w-[72%] rounded-full bg-[#2C1E18]/55 blur-[4px] pointer-events-none"
+          />
+        )}
       </div>
 
-      {/* Expandable StylesIndia Assistant Chat Window */}
-      {chatOpen && (
-        <div
-          role="dialog"
-          aria-label="StylesIndia Assistant"
-          className="fixed bottom-18 right-4 z-50 w-[calc(100vw-2rem)] max-w-md bg-[#FAF7F2] border border-[#E6DCCE] shadow-2xl flex flex-col max-h-[75vh]"
-        >
-          <div className="px-5 py-4 bg-[#2C1E18] text-[#FAF7F2] flex items-center justify-between">
-            <div>
-              <h2 className="font-serif text-xl leading-none">StylesIndia Assistant</h2>
-              <p className="text-[11px] text-[#E6DCCE]/80 mt-1">
-                Product styling, fabrics, orders &amp; care advice
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setChatOpen(false)}
-              aria-label="Close assistant"
-              className="p-1.5 text-[#E6DCCE] hover:text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      {/* Unified Tabbed Floating Panel (AI Assistant + Customer Support) */}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="unified-help-hub"
+            role="dialog"
+            aria-label={
+              activeTab === 'assistant'
+                ? 'StylesIndia AI Assistant'
+                : 'Customer Support Desk'
+            }
+            initial={{ opacity: 0, y: 16, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.97 }}
+            transition={{ duration: 0.22, ease: 'easeOut' }}
+            className="fixed bottom-22 right-4 sm:right-5 z-50 w-[calc(100vw-2rem)] max-w-md bg-[#FAF7F2] border border-[#E6DCCE] shadow-[0_24px_56px_-16px_rgba(44,30,24,0.42)] flex flex-col max-h-[78vh] overflow-hidden"
+          >
+            {/* Header + Tab Switcher */}
+            <div className="bg-[#2C1E18] text-[#FAF7F2] shrink-0">
+              <div className="px-5 pt-4 pb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-serif text-xl leading-none">
+                    {activeTab === 'assistant'
+                      ? 'StylesIndia Assistant'
+                      : 'Customer Support Desk'}
+                  </h2>
+                  <p className="text-[11px] text-[#E6DCCE]/80 mt-1">
+                    {activeTab === 'assistant'
+                      ? 'Instant styling, fabric, sizing & order help'
+                      : 'Submit a query and receive a tracked ticket number'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closePanel}
+                  aria-label="Close help panel"
+                  className="p-1.5 text-[#E6DCCE] hover:text-white transition-colors"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-3.5 min-h-[260px]">
-            {messages.map((msg) => (
-              <div
-                key={msg.id}
-                className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
-              >
-                <div
-                  className={`max-w-[88%] px-4 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
-                    msg.role === 'user'
-                      ? 'bg-[#7A2331] text-white'
-                      : 'bg-white border border-[#E6DCCE] text-[#2C1E18]'
+              <div className="grid grid-cols-2 px-3 pb-2.5 gap-2">
+                <button
+                  type="button"
+                  onClick={() => openPanel('assistant')}
+                  aria-pressed={activeTab === 'assistant'}
+                  className={`py-2 px-3 text-[11px] font-medium flex items-center justify-center gap-1.5 border transition-colors ${
+                    activeTab === 'assistant'
+                      ? 'bg-[#7A2331] text-white border-[#B89352]/70'
+                      : 'bg-white/5 text-[#E6DCCE] border-white/10 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  {msg.content}
-                </div>
-                {msg.suggestEscalation && (
-                  <button
-                    type="button"
-                    onClick={handleEscalateToHuman}
-                    className="mt-1.5 text-[11px] font-medium text-[#7A2331] underline hover:text-[#5F1924]"
-                  >
-                    Connect with Human Customer Support →
-                  </button>
-                )}
-                <span className="text-[10px] text-[#6B584C] mt-1">{msg.timestamp}</span>
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>AI Assistant</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPanel('support')}
+                  aria-pressed={activeTab === 'support'}
+                  className={`py-2 px-3 text-[11px] font-medium flex items-center justify-center gap-1.5 border transition-colors ${
+                    activeTab === 'support'
+                      ? 'bg-[#7A2331] text-white border-[#B89352]/70'
+                      : 'bg-white/5 text-[#E6DCCE] border-white/10 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <Headphones className="w-3.5 h-3.5" />
+                  <span>Customer Support</span>
+                </button>
               </div>
-            ))}
+            </div>
 
-            {sending && messages[messages.length - 1]?.role === 'user' && (
-              <div className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white border border-[#E6DCCE] text-xs text-[#6B584C]">
-                <span>Thinking</span>
-                <span className="inline-flex items-center gap-1" aria-hidden="true">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce [animation-delay:-0.2s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce [animation-delay:-0.1s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce" />
-                </span>
-              </div>
-            )}
-
-            {/* Quick question suggestions on fresh chat */}
-            {messages.length <= 2 && !sending && (
-              <div className="pt-2 space-y-1.5">
-                <p className="text-[11px] text-[#6B584C]">Quick questions:</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_QUESTIONS.map((q) => (
-                    <button
-                      key={q}
-                      type="button"
-                      onClick={() => void sendMessage(q)}
-                      className="text-left text-[11px] px-2.5 py-1.5 bg-[#F3ECE1] border border-[#E6DCCE] text-[#2C1E18] hover:border-[#7A2331]"
+            {activeTab === 'assistant' ? (
+              <>
+                <div className="flex-1 overflow-y-auto p-4 space-y-3.5 min-h-[260px]">
+                  {messages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                     >
-                      {q}
-                    </button>
+                      <div
+                        className={`max-w-[88%] px-4 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+                          msg.role === 'user'
+                            ? 'bg-[#7A2331] text-white'
+                            : 'bg-white border border-[#E6DCCE] text-[#2C1E18]'
+                        }`}
+                      >
+                        {msg.content}
+                      </div>
+                      {msg.suggestEscalation && (
+                        <button
+                          type="button"
+                          onClick={handleEscalateToHuman}
+                          className="mt-1.5 text-[11px] font-medium text-[#7A2331] underline hover:text-[#5F1924]"
+                        >
+                          Connect with Human Customer Support →
+                        </button>
+                      )}
+                      <span className="text-[10px] text-[#6B584C] mt-1">{msg.timestamp}</span>
+                    </div>
                   ))}
+
+                  {sending && messages[messages.length - 1]?.role === 'user' && (
+                    <div className="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white border border-[#E6DCCE] text-xs text-[#6B584C]">
+                      <span>Thinking</span>
+                      <span className="inline-flex items-center gap-1" aria-hidden="true">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce [animation-delay:-0.2s]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce [animation-delay:-0.1s]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#B89352] animate-bounce" />
+                      </span>
+                    </div>
+                  )}
+
+                  {messages.length <= 2 && !sending && (
+                    <div className="pt-2 space-y-1.5">
+                      <p className="text-[11px] text-[#6B584C]">Quick questions:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {QUICK_QUESTIONS.map((q) => (
+                          <button
+                            key={q}
+                            type="button"
+                            onClick={() => void sendMessage(q)}
+                            className="text-left text-[11px] px-2.5 py-1.5 bg-[#F3ECE1] border border-[#E6DCCE] text-[#2C1E18] hover:border-[#7A2331]"
+                          >
+                            {q}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div ref={endRef} />
                 </div>
+
+                <div className="border-t border-[#E6DCCE] p-3 bg-[#FBF9F5] space-y-2 shrink-0">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void sendMessage(input);
+                    }}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      type="text"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder="Ask about fabrics, sizes, orders..."
+                      className="flex-1 bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={sending || !input.trim()}
+                      aria-label="Send message"
+                      className="w-9 h-9 bg-[#7A2331] text-white flex items-center justify-center hover:bg-[#5F1924] disabled:opacity-50"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                    </button>
+                  </form>
+                  <div className="flex items-center justify-between text-[11px] text-[#6B584C]">
+                    <span>Need human help?</span>
+                    <button
+                      type="button"
+                      onClick={handleEscalateToHuman}
+                      className="text-[#7A2331] font-medium hover:underline"
+                    >
+                      Switch to Customer Support
+                    </button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="flex-1 overflow-y-auto p-5">
+                <SupportTicketForm
+                  prefillSubject={escalationPrefill.subject}
+                  prefillMessage={escalationPrefill.message}
+                />
               </div>
             )}
-            <div ref={endRef} />
-          </div>
-
-          <div className="border-t border-[#E6DCCE] p-3 bg-[#FBF9F5] space-y-2">
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                void sendMessage(input);
-              }}
-              className="flex items-center gap-2"
-            >
-              <input
-                type="text"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about fabrics, sizes, orders..."
-                className="flex-1 bg-white border border-[#E6DCCE] px-3 py-2 text-xs text-[#2C1E18]"
-              />
-              <button
-                type="submit"
-                disabled={sending || !input.trim()}
-                aria-label="Send message"
-                className="w-9 h-9 bg-[#7A2331] text-white flex items-center justify-center hover:bg-[#5F1924] disabled:opacity-50"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </button>
-            </form>
-            <div className="flex items-center justify-between text-[11px] text-[#6B584C]">
-              <span>Need human help?</span>
-              <button
-                type="button"
-                onClick={handleEscalateToHuman}
-                className="text-[#7A2331] font-medium hover:underline"
-              >
-                Open Support Ticket
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Customer Support Drawer Modal */}
-      {supportOpen && (
-        <div
-          role="dialog"
-          aria-label="Customer Support Query Form"
-          className="fixed bottom-18 right-4 z-50 w-[calc(100vw-2rem)] max-w-lg bg-[#FAF7F2] border border-[#E6DCCE] shadow-2xl max-h-[82vh] overflow-y-auto"
-        >
-          <div className="px-6 py-4 bg-[#2C1E18] text-[#FAF7F2] flex items-center justify-between sticky top-0">
-            <div>
-              <h2 className="font-serif text-xl leading-none">Customer Support Desk</h2>
-              <p className="text-[11px] text-[#E6DCCE]/80 mt-1">
-                Submit a query and receive a tracked ticket number
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSupportOpen(false)}
-              aria-label="Close customer support"
-              className="p-1.5 text-[#E6DCCE] hover:text-white"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="p-6">
-            <SupportTicketForm
-              prefillSubject={escalationPrefill.subject}
-              prefillMessage={escalationPrefill.message}
-            />
-          </div>
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </>
   );
 };

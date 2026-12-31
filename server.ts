@@ -6,7 +6,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import express, { NextFunction, Request, Response } from 'express';
 import { GoogleGenAI } from '@google/genai';
-import { mountVirtualTryOnRoutes } from './tryonServer';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -31,7 +30,7 @@ app.use((req: Request, _res: Response, next: NextFunction) => {
 });
 
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (req.path === '/api/uploads/product-image' || req.path === '/api/tryon/upload') {
+  if (req.path === '/api/uploads/product-image') {
     return next();
   }
   return express.json({ limit: '1mb' })(req, res, next);
@@ -50,7 +49,7 @@ if (allowedOrigins.length > 0) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-TryOn-Token');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     }
     if (req.method === 'OPTIONS') {
       return res.sendStatus(204);
@@ -243,15 +242,11 @@ app.get('/api/health', (_req: Request, res: Response) => {
     service: 'StylesIndia',
     assistantConfigured: aiReady,
     blogApiEnabled: true,
-    tryOnApiEnabled: true,
     routes: [
       '/api/chat',
       '/api/blog/generate',
       '/api/blog/regenerate-title',
-      '/api/tryon/status',
-      '/api/tryon/upload',
-      '/api/tryon/analyze',
-      '/api/tryon/generate',
+      '/api/seo/optimize',
     ],
   });
 });
@@ -1868,13 +1863,6 @@ ${urls
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.send(xml);
-});
-
-// Mount AI Virtual Try-On private session routes
-mountVirtualTryOnRoutes(app, {
-  baseDir: __dirname,
-  uploadsDir: UPLOADS_DIR,
-  getGeminiClient,
 });
 
 // Return JSON 404 for unknown API endpoints instead of SPA HTML

@@ -367,6 +367,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["autoMetaEnabled", "autoSchemaEnabled", "autoAltTextEnabled", "autoCanonicalEnabled", "autoRobotsEnabled", "autoSitemapIncludeProducts", "siteName", "titleTemplate", "defaultTitle", "defaultDescription", "updatedAt"]
+    },
+    "PromoPopupConfig": {
+      "title": "PromoPopupConfig",
+      "description": "Admin-configurable homepage promotional discount popup settings and campaign schedule.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "eyebrow": { "type": "string", "maxLength": 80 },
+        "heading": { "type": "string", "maxLength": 140 },
+        "discountText": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 400 },
+        "ctaLabel": { "type": "string", "maxLength": 60 },
+        "ctaUrl": { "type": "string", "maxLength": 300 },
+        "footnote": { "type": "string", "maxLength": 120 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "endDate": { "type": "string", "maxLength": 20 },
+        "delaySeconds": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "eyebrow", "heading", "discountText", "description", "ctaLabel", "ctaUrl", "imageUrl", "delaySeconds", "updatedAt"]
     }
   },
   "firestore": {
@@ -437,6 +458,10 @@
     "/seoConfig/{configId}": {
       "schema": { "$ref": "#/entities/SeoConfig" },
       "description": "Publicly readable global automated SEO configuration & overrides; admin-only mutations."
+    },
+    "/promoPopup/{popupId}": {
+      "schema": { "$ref": "#/entities/PromoPopupConfig" },
+      "description": "Publicly readable homepage promotional discount popup settings; admin-only mutations."
     }
   }
 }

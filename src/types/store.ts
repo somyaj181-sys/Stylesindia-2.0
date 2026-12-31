@@ -383,3 +383,20 @@ export interface SeoAuditItem {
   sourcePrice?: number;
 }
 
+export interface PromoPopupConfig {
+  enabled: boolean;
+  eyebrow: string;
+  heading: string;
+  discountText: string;
+  description: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  footnote: string;
+  imageUrl: string;
+  startDate: string;
+  endDate: string;
+  delaySeconds: number;
+  updatedAt?: unknown;
+}
+
+
